@@ -9,7 +9,7 @@ STORIES = [
     ("Gospodarka", "Rada Polityki Pieniężnej pozostawiła stopy procentowe bez zmian", "Analitycy komentują perspektywy dla rynku kredytowego i kursu złotego."),
     ("Nauka", "Astronomowie odkryli planetę podobną do Ziemi", "Nowy teleskop pozwolił zbadać skład atmosfery odległej planety."),
     ("Klimat", "Ostrzeżenie przed gwałtownymi burzami na południu kraju", "Silny wiatr i opady mogą utrudnić ruch na drogach."),
-    ("Świat", "Europejscy liderzy spotkają się w Brukseli", "W agendzie znalazły się zmiany w polityce transportowej."),
+    ("Świat", "Premierzy państw UE spotkają się w Brukseli", "W agendzie znalazły się zmiany w polityce transportowej."),
     ("Sport", "Polska reprezentacja awansowała do finału mistrzostw Europy", "Decydujący mecz odbędzie się w niedzielę."),
     ("Polityka", "Sejm debatował nad ustawą o transporcie publicznym", "Projekt zakłada dodatkowe połączenia między miastami."),
     ("Kraj", "Mieszkańcy wybierają nazwę dla nowego parku", "Głosowanie potrwa do niedzieli."),
@@ -39,7 +39,7 @@ def demo():
             summary = rng.choice(["Rekord i wzrost. ", "Ryzyko strat. ", "Komentarz. "]) + summary
         age = i * 120 + 60 if i < size else rng.randrange(size * 120, 86400 if i < 320 else 604800)
         item = analyze(dict(title=title, summary=summary, url="", ts=now - age,
-                            source=list(FEEDS)[i % len(FEEDS)]))
-        result.append(dict(item, topic=topic, id=f"demo-{i}"))
+                            source=list(FEEDS)[i % len(FEEDS)]), primary=topic)
+        result.append(dict(item, id=f"demo-{i}"))
     return sorted(result, key=lambda x: -x["ts"])
 

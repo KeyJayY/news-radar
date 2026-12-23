@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
-from .analysis import FEEDS, article_id, canonical, classify, feed_error_detail, fetch
+from .analysis import FEEDS, article_id, canonical, feed_error_detail, fetch, with_topics
 from .demo import demo as demo_data
 from .store import CloudStore, open_store
 
@@ -181,9 +181,7 @@ def create_app(store=None, role=None):
     @app.get("/api/news")
     def news(request: Request, demo: bool = False):
         # Apply the current taxonomy to older articles without rewriting either store.
-        articles = demo_data() if demo else [
-            dict(row, topic=classify(row["title"], row["summary"])) for row in store.recent()
-        ]
+        articles = demo_data() if demo else [with_topics(row) for row in store.recent()]
         details = {} if demo else collector.error_details
         payload = {
             "articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,

@@ -104,17 +104,18 @@ function App() {
   }
 
   const canCollect=Boolean(data && !data.readOnly && !demo)
-  const saved=allSaved.filter(a=>a.id.startsWith('demo-')===demo)
+  const pool=data?.articles??[]
+  const current=new Map(pool.map(article=>[article.id,article]))
+  const saved=allSaved.filter(a=>a.id.startsWith('demo-')===demo).map(a=>current.get(a.id)??a)
   function save(a:Article) {
     const next=allSaved.some(x=>x.id===a.id)?allSaved.filter(x=>x.id!==a.id):[a,...allSaved]
     setSaved(next)
     persist('saved',next)
   }
   const keywords=<Keywords words={words} set={w=>{setWords(w);persist('watch',w)}}/>
-  const pool=data?.articles??[]
   const all=pool.filter(a=>a.ts>=now-hours*3600)
   const items=tab===3?saved:tab===2?all.filter(a=>words.some(w=>matches(a,w))):all
-  const chartProps={items:all,ranks:ranking(all),now,hours}
+  const chartProps={items:all,now,hours}
   const empty=tab===3?'Kliknij zakładkę przy wiadomości, aby zapisać ją w tej przeglądarce.':
     tab===2?(words.length?'Żadna wiadomość w tym okresie nie pasuje do obserwowanych fraz.':'Dodaj frazę, aby obserwować wiadomości.'):
     'Brak wiadomości w tym okresie. Wybierz szerszy zakres dat.'
@@ -165,8 +166,8 @@ function App() {
       </div>}
       {((data&&pool.length>0)||tab===3) && <>
         {tab===0 && <div className="layout overview">
-          <History {...chartProps}/>
-          <Topics {...chartProps} onSelect={topic=>browse(1,{...clear,topic})}/>
+          <History {...chartProps} ranks={ranking(all,true)}/>
+          <Topics {...chartProps} ranks={ranking(all)} onSelect={topic=>browse(1,{...clear,topic})}/>
         </div>}
         <div className={'layout lists tab'+tab}>
           <Feed key={tab+String(demo)} {...{items,pool,now,saved,save,heading,filters,filter,empty}} sources={data?.sources??[]}/>

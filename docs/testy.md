@@ -6,8 +6,8 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 77/77 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 20/20 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 91/91 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 22/22 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
 | `terraform -chdir=infra test` | 4/4 passed | Project setup, private deployment, optional public reader, log-based counters and dashboard filters using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
@@ -85,3 +85,12 @@ A temporary local SQLite database received 308 articles from all 15 feeds during
 The browser tests check all seven new publisher marks and filters on desktop and mobile. The topic dialog lists all 18 demo topics. Tests verify keyboard dismissal, focus restoration and navigation to a topic outside the top five. A backend regression test checks that older articles reflect updated classification rules without changing stored records.
 
 After adding TVP Info, Money.pl, Business Insider, Defence24 and Antyweb, the scheduler check counted 266 articles in Firestore and 266 distinct IDs in BigQuery across 13 publishers. The public Cloud Run dashboard returned HTTP 200. Its live API included all seven new publishers and all 18 topics. TVN24 and Bankier still returned HTTP 403. These results describe one import on December 23, 2026.
+
+
+## Overlapping topics
+
+The classifier tests cover Polish word boundaries, repeated mentions, ranking ties, the three-topic limit and the single fallback label. A snapshot test checks that an older record gains secondary labels without a database write.
+
+On desktop and mobile, a three-article fixture includes one story about both foreign affairs and politics, one political story and one legacy sports record. The ranking counts four topic memberships. Both the stacked chart and the sentiment ring count three articles. The two-topic filter returns just the shared story. Searching for the secondary label finds it too.
+
+On December 23, 2026, the scheduled import at 21:30 UTC queued five new articles. The public API returned 271 distinct live articles. Of these, 198 had one topic, 65 had two and 8 had three. Thirteen appeared under both *Polityka* and *Świat*. All 271 topic lists matched a local classification of the same headline and summary. The demo API returned 720 distinct records with the primary topic first.

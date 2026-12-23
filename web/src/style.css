@@ -71,6 +71,7 @@ h2,h3,.headline {font:700 clamp(28px,2.35vw,35px)/1.08 var(--serif); letter-spac
 }
 .total:hover b {color:var(--red)}
 .total b {color:var(--ink); font:italic 600 36px/1 var(--serif); letter-spacing:-.065em}
+.chart-note {color:var(--muted); font-size:13px; margin-top:5px}
 .legend {display:flex; flex-wrap:wrap; gap:3px 22px; margin:8px 0 18px}
 .legend button {font-size:14px; font-weight:500; min-height:28px}
 .legend i,.tooltip i {border-radius:0; width:11px; height:11px}
@@ -147,6 +148,7 @@ h2 small {margin-left:10px; font:500 13px var(--mono); color:var(--muted); verti
 .searchbox input:focus {outline:0}
 .filters,.chips,.actions,.meta,.by {flex-wrap:wrap}
 .filters {margin:14px 0}
+.filters:has(select:nth-child(4)) select {flex-basis:calc(50% - 5px)}
 .filters[hidden] {display:none}
 .selection {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px}
 .selection button {color:var(--red); min-height:40px; flex-shrink:0}
@@ -175,7 +177,9 @@ select,form input {flex:1; min-width:0; font-size:15px; border:1px solid var(--l
 .meta,.by {font-size:13px; color:var(--muted); line-height:1.45}
 .by,.meta strong {font-weight:750; letter-spacing:.045em; text-transform:uppercase; color:var(--ink)}
 .meta strong {display:inline-flex; align-items:center; gap:7px; font-size:12px}
-.topic {font-weight:500; color:#4e514d}
+.article-topics {display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0}
+.topic {font-weight:500; color:#4e514d; overflow-wrap:anywhere}
+.topic+.topic::before {content:"·"; margin-right:6px; color:var(--muted)}
 .entry .mood {margin-left:2px}
 .mood {gap:6px; font-weight:400; text-transform:none; letter-spacing:0}
 .headline {display:block; margin-top:6px; font-size:clamp(21px,1.78vw,27px); font-weight:620; letter-spacing:-.023em; line-height:1.17; text-wrap:pretty; overflow-wrap:anywhere}
@@ -274,7 +278,7 @@ body:has(dialog[open]) {overflow:hidden}
   .feed .title {gap:12px}
   .searchbox,.searchbox label {flex:1}
   .searchbox input {width:100%; font-size:16px}
-  .filters select {flex-basis:100%}
+  .filters select,.filters:has(select:nth-child(4)) select {flex-basis:100%}
   .meta {font-size:12px; gap:7px}
   .meta strong {font-size:12px}
   .publisher {gap:7px}

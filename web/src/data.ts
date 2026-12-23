@@ -5,6 +5,7 @@ export type Article = {
   summary: string
   source: string
   topic: string
+  topics?: string[]
   sentiment: -1 | 0 | 1
   ts: number
 }
@@ -37,11 +38,18 @@ export function buckets(items: Article[], start: number, duration: number, n: nu
   return values
 }
 
-export function ranking(items: Article[]) {
+// Older bookmarks and cached responses contain only the primary topic.
+export function topicsOf(item: Article) {
+  return item.topics?.length ? item.topics : [item.topic]
+}
+
+export function ranking(items: Article[], primaryOnly=false) {
   const groups = new Map<string, Article[]>()
   for (const item of items) {
-    if (!groups.has(item.topic)) groups.set(item.topic, [])
-    groups.get(item.topic)!.push(item)
+    for (const topic of primaryOnly ? [item.topic] : topicsOf(item)) {
+      if (!groups.has(topic)) groups.set(topic, [])
+      groups.get(topic)!.push(item)
+    }
   }
   return [...groups].sort((a,b) => b[1].length - a[1].length)
 }
@@ -53,8 +61,9 @@ export function timeLabel(ts: number, day = false) {
 }
 
 export function matches(article: Article, query: string) {
-  const text = [article.title, article.summary, article.source, article.topic].join(' ').toLowerCase()
-  return text.includes(query.trim().toLowerCase())
+  const term=query.trim().toLowerCase()
+  return !term || [article.title, article.summary, article.source, ...topicsOf(article)]
+    .some(field=>field.toLowerCase().includes(term))
 }
 
 // Rank coverage by vocabulary shared between headlines. Avoid same-outlet copies.

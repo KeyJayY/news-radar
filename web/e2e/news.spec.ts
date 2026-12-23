@@ -21,7 +21,7 @@ test('chart, report and topic filters', async({page})=>{
   await page.locator('.ranking button').first().click()
   const topic = await page.getByLabel('Temat',{exact:true}).inputValue()
   expect(topic).not.toEqual('')
-  await expect(page.locator('.entry .topic').first()).toHaveText(topic)
+  await expect(page.locator('.entry .article-topics').first()).toContainText(topic)
   await page.getByLabel('Szukaj wiadomości').fill('@@nothing@@')
   await expect(page.locator('.entry')).toHaveCount(0)
   await button('Wyczyść filtry').click()
@@ -112,7 +112,7 @@ test('open every topic and browse a category outside the top five', async({page}
   await button.click()
   await modal.getByRole('button',{name:/Cyberbezpieczeństwo/}).click()
   await expect(page.getByLabel('Temat',{exact:true})).toHaveValue('Cyberbezpieczeństwo')
-  await expect(page.locator('.entry .topic').first()).toHaveText('Cyberbezpieczeństwo')
+  await expect(page.locator('.entry .article-topics').first()).toContainText('Cyberbezpieczeństwo')
 })
 
 test('filter new publisher stories and show the correct publisher marks', async({page})=>{
@@ -188,4 +188,38 @@ test('public refresh only reads existing data', async({page})=>{
   await expect(page.getByRole('button',{name:'Pobierz wiadomości'})).toHaveCount(0)
   await Promise.all([page.waitForResponse('**/api/news?demo=false'),page.getByLabel('Odśwież',{exact:true}).click()])
   expect(methods).toEqual(['GET','GET'])
+})
+
+test('overlapping topics count once per topic and once per publication', async({page})=>{
+  const ts=Math.floor(Date.now()/1000)-300
+  const story={source:'WP',ts,summary:'',url:'',sentiment:0}
+  const articles=[
+    {...story,id:'1',title:'Rozmowy delegacji',topic:'Świat',topics:['Świat','Polityka']},
+    {...story,id:'2',title:'Obrady parlamentu',topic:'Polityka',topics:['Polityka']},
+    {...story,id:'3',title:'Turniej',topic:'Sport'}, // Legacy single-topic record
+  ]
+  await page.route('**/api/news?demo=false',route=>route.fulfill({json:{
+    articles,sources:['WP'],cloud:true,readOnly:true,demo:false,updated:ts,errors:[],
+  }}))
+  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await expect(page.locator('.total b')).toHaveText('3')
+  await expect(page.locator('.ring b')).toHaveText('3')
+  await expect(page.locator('.ranking button b')).toHaveText(['2','1','1'])
+  await page.locator('.plot').press('ArrowLeft')
+  await expect(page.locator('.tooltip div b')).toHaveText(['1','1','1'])
+  await page.locator('.plot').press('Escape')
+  await page.locator('.ranking button').filter({hasText:'Polityka'}).click()
+  await expect(page.locator('.entry')).toHaveCount(2)
+  await expect(page.locator('.entry').first().locator('.topic')).toHaveText(['Świat','Polityka'])
+  await page.getByLabel('Drugi temat').selectOption('Świat')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await page.locator('.entry-body').click()
+  await expect(page.locator('dialog[open] .topic')).toHaveText(['Świat','Polityka'])
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Temat',{exact:true}).selectOption('Sport')
+  await expect(page.getByLabel('Drugi temat')).toHaveCount(0)
+  await expect(page.locator('.headline')).toHaveText('Turniej')
+  await page.getByRole('button',{name:'Wyczyść filtry'}).click()
+  await page.getByLabel('Szukaj wiadomości').fill('polityka')
+  await expect(page.locator('.entry')).toHaveCount(2)
 })

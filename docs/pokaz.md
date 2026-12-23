@@ -12,7 +12,7 @@
 | Time | Show | Explain |
 | --- | --- | --- |
 | 0:00–0:40 | In Demo mode, select seven days and switch the topic ranking to change. | Start with a rise in coverage, then select the topic to see the articles behind it. Point out that the demo data is synthetic. |
-| 0:40–1:25 | Filter by publisher, open a story, save it and follow the keyword *uczelnie* (universities). | Different publishers cover the same events. Shared words help match headlines. The sentiment rules can miss irony. |
+| 0:40–1:25 | Select *Polityka* and *Świat* together in the filters. Open a story, save it and follow the keyword *uczelnie* (universities). | The ranking counts the story under both topics. The publication chart and sentiment ring count it once. Shared words help match headlines. |
 | 1:25–2:10 | Show the container diagram and the RSS import sequence. | Cloud Scheduler calls the API every 15 minutes. The collector publishes batches to Pub/Sub. A private worker writes results to Firestore and BigQuery. |
 | 2:10–3:20 | Show an `import_complete` log, the three Cloud Monitoring charts and the [Terraform metric filters](../infra/monitoring.tf). | Follow an article ID from publication to analysis. A failed feed increments its own counter while other feeds continue. If a scheduled import finds no new articles, the summary shows zero queued. |
 | 3:20–4:20 | Load the source report, follow a link to the original article and inspect a chart interval. | Firestore supplies recent articles. BigQuery aggregates a full week of data. The report and dashboard can cover different time windows. |

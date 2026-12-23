@@ -54,6 +54,7 @@ export function History({items, ranks, now, hours}: Series) {
         <span>{countLabel(items.length)}</span>
         <span className="jump">Do wiadomości <ArrowDown size={13}/></span>
       </button></div>
+    <p className="chart-note">Każdy wpis raz, według głównego tematu.</p>
     <div className="legend">
       {series.map(s => <button key={s.name} aria-pressed={!hidden.includes(s.name)}
         onClick={() => setHidden(hidden.includes(s.name) ? hidden.filter(h=>h!==s.name) :
@@ -133,6 +134,7 @@ export function Topics({ranks,now,hours,onSelect}:Series & {onSelect:(topic:stri
         {change?'Zmiana':'Publikacje'} <ArrowUpDown size={13}/>
       </button>
     </div>
+    <p className="chart-note">Jeden wpis może dotyczyć kilku tematów.</p>
     {change && <p className="comparison">Liczba publikacji z ostatnich {half} godz. w porównaniu z poprzednimi {half} godz.</p>}
     <div className="ranking">
       {rows.slice(0,5)}

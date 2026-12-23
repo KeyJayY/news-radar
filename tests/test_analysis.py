@@ -195,3 +195,34 @@ def test_invalid_and_stale_feeds_have_distinct_reasons(serve, body, reason):
     with pytest.raises(ValueError) as err:
         analysis.fetch(FEED)
     assert analysis.feed_error_detail(err.value) == reason
+
+
+@pytest.mark.parametrize(("title", "topics"), [
+    ("Wybory prezydenckie we Francji", {"Polityka", "Świat"}),
+    ("Prezydent USA rozmawia z premierem Niemiec", {"Polityka", "Świat"}),
+    ("Rosja przeprowadziła cyberatak na polskie banki", {"Cyberbezpieczeństwo", "Świat", "Gospodarka"}),
+    ("AI pomaga lekarzom wykrywać nowotwory", {"Sztuczna inteligencja", "Zdrowie"}),
+    ("Rząd wprowadza dopłaty do samochodów elektrycznych", {"Polityka", "Transport", "Energia"}),
+    ("Transport publiczny", {"Transport"}),
+    ("Burza po decyzji rządu", {"Polityka"}),
+    ("Finał śledztwa", {"Prawo"}),
+    ("Żołnierze szkolą się na transporterach opancerzonych", {"Obronność"}),
+    ("Prezydent Ukrainy rozmawia przez telefon", {"Polityka", "Świat"}),
+    ("Urząd miasta ogłosił wyniki", {"Kraj"}),
+    ("Premiera filmu", {"Kultura"}),
+    ("Wielka Brytania z nowym premierem", {"Polityka", "Świat"}),
+])
+def test_overlapping_topics_and_word_boundaries(title, topics):
+    result = analysis.analyze(dict(title=title, summary="", url=""))
+    assert set(result["topics"]) == topics
+    assert result["topic"] == result["topics"][0]
+    assert len(result["topics"]) == len(topics)
+
+
+def test_secondary_labels_require_evidence_and_are_stable():
+    assert analysis.classify("Wybory do Sejmu", "Wybory w USA, USA") == ("Polityka",)
+    assert analysis.classify("Wybory do Sejmu", "USA i Francja") == ("Polityka", "Świat")
+    result = analysis.classify("Trump w USA o AI, szpitalach i szkołach", "")
+    assert len(result) == len(set(result)) == 3
+    assert "Kraj" not in result
+    assert analysis.classify("Nowy film", "Nowy film") == ("Kultura",)

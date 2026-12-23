@@ -117,7 +117,11 @@ flowchart TB
     sink -->|"Writes events"| bq
 ```
 
-The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign a topic. A headline match contributes three points and a summary match contributes one. The highest score wins, with ties resolved in rule order. Articles with no matching keywords fall into the domestic news category (*Kraj*). The API applies the current topic rules to previously saved articles at read time and caches results by headline and summary. Updating the rules therefore requires no database migration.
+The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign up to three topics. Each distinct matching headline fragment contributes three points. A new match found only in the summary contributes one. The highest score determines the primary topic, with ties resolved in rule order. Up to two further topics qualify with at least two points each. With no matches the only topic is *Kraj*.
+
+The API preserves `topic` for older clients and returns `topics` in descending score order with the primary topic first. The ranking includes every assigned topic. The stacked publication chart groups exclusively by the primary topic. Both topic filters must match the same article when the reader selects two topics. Older bookmarks can still use the single `topic` field.
+
+The API applies the current topic rules to previously saved articles at read time and caches results by headline and summary. Updating the rules therefore requires no database migration.
 
 The collector fetches feeds concurrently and reports each unavailable source by name and HTTP status or error category. The collector retries a timeout once. It also retries HTTP 502, 503 or 504 once if the response carries no `Retry-After` header. Access denials are left alone. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
 

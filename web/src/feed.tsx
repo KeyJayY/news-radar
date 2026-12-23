@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {ArrowUpRight, Bookmark, ChevronDown, ExternalLink, Plus, Search, SlidersHorizontal, X} from 'lucide-react'
-import {timeLabel, matches, moods, similar, type Article} from './data'
+import {timeLabel, matches, moods, similar, topicsOf, type Article} from './data'
 
 // Local monograms keep the reader usable offline and avoid tracking by publishers.
 const marks: Record<string,[string,string,string?]> = {
@@ -31,6 +31,12 @@ function Mood({value}:{value:number}) {
   return <span className="mood"><i style={{background:m.color}}/><span>{m.name}</span></span>
 }
 
+function ArticleTopics({article}:{article:Article}) {
+  return <span className="article-topics">
+    {topicsOf(article).map(name=><span key={name} className="topic">{name}</span>)}
+  </span>
+}
+
 type ListProps = {
   pool: Article[]
   now: number
@@ -54,7 +60,7 @@ function Details({article, pool, saved, save, set}:ListProps & {article:Article,
         <button className="icon" aria-label="Zamknij" onClick={()=>set()}><X/></button></div>
       <h2 id="headline">{article.title}</h2>
       <div className="meta"><time>{new Date(article.ts*1000).toLocaleString('pl')}</time>
-        <span>{article.topic}</span><Mood value={article.sentiment}/></div>
+        <ArticleTopics article={article}/><Mood value={article.sentiment}/></div>
       <p>{article.summary||'Źródło nie udostępniło opisu.'}</p>
       <div className="actions">
         {/^https?:\/\//i.test(article.url) && <a className="primary" href={article.url} target="_blank" rel="noopener noreferrer">Otwórz artykuł <ExternalLink size={16}/></a>}
@@ -70,7 +76,7 @@ function Details({article, pool, saved, save, set}:ListProps & {article:Article,
   </dialog>
 }
 
-export type Filters = {topic:string,mood:string,source:string,query:string}
+export type Filters = {topic:string,also?:string,mood:string,source:string,query:string}
 export const clear:Filters = {topic:'',mood:'',source:'',query:''}
 export function Feed(props:ListProps & {
   items:Article[],heading:string,filters:Filters,filter:(f:Filters)=>void,sources:string[],empty:string,
@@ -79,10 +85,14 @@ export function Feed(props:ListProps & {
   const [article,setArticle]=useState<Article>()
   const [show,setShow]=useState(Boolean(filters.topic||filters.source||filters.mood))
   const [limit,setLimit]=useState(12)
-  const {topic,mood,source,query}=filters
-  const filtered=items.filter(a=>(!topic||a.topic===topic)&&(!source||source===a.source)&&
+  const {topic,also,mood,source,query}=filters
+  const topicOptions=[...new Set([...pool,...items].flatMap(topicsOf))].sort((a,b)=>a.localeCompare(b,'pl'))
+  const relatedTopics=new Set(topic ? items.filter(a=>topicsOf(a).includes(topic)).flatMap(topicsOf) : [])
+  relatedTopics.delete(topic)
+  if(also) relatedTopics.add(also)
+  const filtered=items.filter(a=>(!topic||topicsOf(a).includes(topic))&&(!also||topicsOf(a).includes(also))&&(!source||source===a.source)&&
     (!mood||String(a.sentiment)===mood)&&matches(a,query))
-  const selected=[source,topic,moods.find(m=>String(m.value)===mood)?.name].filter(Boolean)
+  const selected=[source,[topic,also].filter(Boolean).join(' + '),moods.find(m=>String(m.value)===mood)?.name].filter(Boolean)
   const hasFilters=selected.length>0 || query!==''
   useEffect(()=>setLimit(12),[filters])
   return <section className="card feed" id="news" tabIndex={-1} aria-labelledby="feed-title">
@@ -95,10 +105,14 @@ export function Feed(props:ListProps & {
       </div>
     </div>
     <div id="filters" className="filters" hidden={!show}>
-      <select aria-label="Temat" value={topic} onChange={e=>filter({...filters,topic:e.target.value})}>
+      <select aria-label="Temat" value={topic} onChange={e=>filter({...filters,topic:e.target.value,also:''})}>
         <option value="">Wszystkie tematy</option>
-        {[...new Set([...pool,...items].map(a=>a.topic))].sort().map(t=><option key={t}>{t}</option>)}
+        {topicOptions.map(t=><option key={t}>{t}</option>)}
       </select>
+      {relatedTopics.size>0 && <select aria-label="Drugi temat" value={also??''} onChange={e=>filter({...filters,also:e.target.value})}>
+        <option value="">+ Drugi temat</option>
+        {[...relatedTopics].sort((a,b)=>a.localeCompare(b,'pl')).map(t=><option key={t}>{t}</option>)}
+      </select>}
       <select aria-label="Źródło" value={source} onChange={e=>filter({...filters,source:e.target.value})}>
         <option value="">Wszystkie źródła</option>
         {[...new Set([...sources,...items.map(a=>a.source)])].sort().map(s=><option key={s}>{s}</option>)}
@@ -128,7 +142,7 @@ export function Feed(props:ListProps & {
                   {timeLabel(a.ts)}{new Date(a.ts*1000).toDateString()!==new Date(now*1000).toDateString()&&<small>{timeLabel(a.ts,true)}</small>}
                 </time>
               </span>
-              <span className="topic">{a.topic}</span>
+              <ArticleTopics article={a}/>
               <Mood value={a.sentiment}/>
             </span>
             <span className="headline">{a.title}</span>
