@@ -94,7 +94,7 @@ def create_app(store=None, role=None):
 
     app = FastAPI(title="News Radar", lifespan=lifespan)
 
-    @app.get("/healthz")
+    @app.get("/api/health")
     def health():
         return {"role": role, "cloud": cloud, "ok": True}
 

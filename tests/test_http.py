@@ -21,6 +21,7 @@ def test_local(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "fetch", feed)
     db = LocalStore(tmp_path / "test.sqlite")
     api = TestClient(main.create_app(db))
+    assert api.get("/api/health").json() == {"role": "api", "ok": True, "cloud": False}
     assert api.get("/api/news").json()["articles"] == []
     assert api.get("/api/news?demo=true").json()["articles"]
     assert api.get("/api/report").json()["counts"] == {}
