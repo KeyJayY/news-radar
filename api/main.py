@@ -1,0 +1,151 @@
+"""News Radar HTTP services. Cloud Run IAM authorizes both services before FastAPI."""
+import base64
+import json
+import logging
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import asynccontextmanager
+from pathlib import Path
+from collections import Counter
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .analysis import FEEDS, canonical, fetch
+from .demo import demo as demo_data
+from .store import CloudStore, open_store
+
+log = logging.getLogger("uvicorn.error")
+WEB = Path(__file__).resolve().parents[1] / "web/dist"
+
+
+class Collector:
+    """Single process, single concurrent import. Cooldown also covers failed imports."""
+    def __init__(self, store):
+        self.store = store
+        self.lock = threading.Lock()
+        self.last = 0
+        self.errors = []
+
+    def collect(self):
+        if not self.lock.acquire(blocking=False):
+            raise HTTPException(409, "Trwa pobieranie wiadomości.")
+        try:
+            if time.time() - self.last < 60:
+                raise HTTPException(429, "Odczekaj minutę między aktualizacjami.")
+            self.last = int(time.time())
+            rows = {}
+            failed = []
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                tasks = {pool.submit(fetch, pair): pair[0] for pair in FEEDS.items()}
+                for task in as_completed(tasks):
+                    try:
+                        for article in task.result():
+                            rows[article["url"]] = article
+                    except (httpx.HTTPError, ValueError, OSError, OverflowError) as err:
+                        failed.append(tasks[task])
+                        log.warning("RSS %s: %s", tasks[task], type(err).__name__)
+            self.errors = sorted(failed)
+            if not rows:
+                raise HTTPException(503, "Kanały RSS są niedostępne. Spróbuj ponownie później.")
+            if isinstance(self.store, CloudStore):
+                for known in self.store.recent():
+                    rows.pop(known["url"], None)
+            count = self.store.submit(list(rows.values())) if rows else 0
+            return {"added": count, "queued": isinstance(self.store, CloudStore), "errors": self.errors}
+        finally:
+            self.lock.release()
+
+
+class PubSubMessage(BaseModel):
+    data: str
+
+
+class Push(BaseModel):
+    message: PubSubMessage
+
+
+def create_app(store=None, role=None):
+    store = store or open_store()
+    role = role or os.getenv("ROLE", "api")
+    cloud = isinstance(store, CloudStore)
+    collector = Collector(store)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        stop = threading.Event()
+
+        def run():
+            while not stop.is_set():
+                try:
+                    collector.collect()
+                except Exception:
+                    log.exception("Błąd lokalnego importu")
+                stop.wait(900)
+
+        if not cloud and os.getenv("AUTO_IMPORT") == "1":
+            threading.Thread(target=run, daemon=True).start()
+        yield
+        stop.set()
+
+    app = FastAPI(title="News Radar", lifespan=lifespan)
+
+    @app.get("/healthz")
+    def health():
+        return {"role": role, "cloud": cloud, "ok": True}
+
+    if role == "worker":
+        @app.post("/api/push")
+        def push(envelope: Push):
+            try:
+                items = json.loads(base64.b64decode(envelope.message.data, validate=True))
+                if not isinstance(items, list) or not 1 <= len(items) <= 25:
+                    raise ValueError()
+                for r in items:
+                    if not (isinstance(r, dict) and r.keys() == {"title", "summary", "ts", "url", "source"}
+                            and r["source"] in FEEDS and isinstance(r["ts"], int)
+                            and all(isinstance(r[k], str) for k in ("title", "summary", "url"))
+                            and r["url"] and canonical(r["url"]) == r["url"]):
+                        raise ValueError()
+            except (TypeError, ValueError, AttributeError) as err:
+                raise HTTPException(400, "Błędna paczka RSS") from err
+            store.persist(items)
+            return {"processed": len(items)}
+
+        return app
+    if role != "api":
+        raise RuntimeError("Unknown ROLE")
+
+    @app.post("/api/collect")
+    def collect(request: Request):
+        # Local requests must not be triggerable by a form on an unrelated website.
+        if request.headers.get("sec-fetch-site", "none") not in {"same-origin", "none"}:
+            raise HTTPException(403, "Wymagane to samo źródło żądania.")
+        return collector.collect()
+
+    @app.get("/api/news")
+    def news(demo: bool = False):
+        articles = demo_data() if demo else store.recent()
+        return {"articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
+                "updated": (int(time.time()) if demo else collector.last) or
+                           (articles[0]["ts"] if articles else 0),
+                "errors": [] if demo else collector.errors}
+
+    @app.get("/api/report")
+    def report(demo: bool = False):
+        if demo:
+            return {"counts": dict(Counter(r["source"] for r in demo_data()).most_common()),
+                    "engine": "Demo"}
+        return store.report()
+
+    if WEB.is_dir():
+        app.mount("/", StaticFiles(directory=WEB, html=True), name="frontend")
+    return app
+
+
+app = create_app()
+

@@ -1,0 +1,9 @@
+**
+!requirements.txt
+!api/*.py
+!web/package*.json
+!web/index.html
+!web/*.ts
+!web/*.json
+!web/src/**
+!web/public/**

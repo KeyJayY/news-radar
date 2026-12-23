@@ -58,9 +58,13 @@ class CloudStore:
         self.project = project
 
     @cached_property
-    def articles(self):
+    def db(self):
         from google.cloud import firestore
-        return firestore.Client(project=self.project).collection("articles")
+        return firestore.Client(project=self.project)
+
+    @cached_property
+    def articles(self):
+        return self.db.collection("articles")
 
     @cached_property
     def http(self):
@@ -89,7 +93,7 @@ class CloudStore:
 
     def persist(self, items):
         # Pub/Sub is at-least-once. Stable document IDs and COUNT DISTINCT keep retries idempotent.
-        batch = self.articles._client.batch()
+        batch = self.db.batch()
         rows = []
         for item in items:
             r = analyze(item)
