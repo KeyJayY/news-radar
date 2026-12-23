@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from api import main
@@ -124,3 +125,49 @@ def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(mo
     assert updated.status_code == 200 and updated.json()["articles"] == rows
     assert updated.headers["etag"] != original.headers["etag"]
     assert api.get("/api/news?demo=true", headers=condition).status_code == 200
+
+
+def test_cloud_events_only_count_successful_articles_and_redact_feed_errors(monkeypatch, capsys):
+    db = CloudStore("test")
+    messages = []
+    other = dict(ROW, url="https://example.org/2")
+    old = dict(ROW, url="https://example.org/old")
+
+    def feed(pair):
+        if pair[0] == "Bankier":
+            req = httpx.Request("GET", "https://example.org/?key=private-value")
+            httpx.Response(403, request=req, headers={"cf-mitigated": "challenge",
+                           "set-cookie": "private-value"}, text="private-value").raise_for_status()
+        return [ROW, other, old]
+
+    monkeypatch.setattr(main, "fetch", feed)
+    monkeypatch.setattr(db, "known_urls", lambda urls: {old["url"]})
+    monkeypatch.setattr(db, "post", lambda _, obj: messages.extend(obj["messages"]))
+    assert main.Collector(db).collect()["added"] == 2
+    worker = TestClient(main.create_app(db, "worker"))
+    payload = {"message": messages[0]}
+    monkeypatch.setattr(db, "persist", Mock(side_effect=RuntimeError("write failed")))
+    with pytest.raises(RuntimeError, match="write failed"):
+        worker.post("/api/push", json=payload)
+    monkeypatch.setattr(db, "persist", Mock())
+    assert worker.post("/api/push", json=payload).status_code == 200
+    output = capsys.readouterr().out
+    assert "private-value" not in output and "example.org" not in output
+    events = [json.loads(line) for line in output.splitlines()]
+    assert [r["event"] for r in events] == [
+        "rss_fetch_errors", "articles_imported", "articles_imported",
+        "import_complete", "articles_analyzed", "articles_analyzed"]
+    assert events[0]["source"] == "Bankier" and events[0]["http_status"] == 403
+    assert events[0]["response_hint"] == "cloudflare_challenge"
+    assert events[3]["queued"] == 2 and events[3]["failed_feeds"] == 1
+    assert [r["article_id"] for r in events[1:3]] == [r["article_id"] for r in events[4:]]
+
+
+def test_failed_publish_has_no_success_events(monkeypatch, capsys):
+    db = CloudStore("test")
+    monkeypatch.setattr(main, "fetch", lambda _: [ROW])
+    monkeypatch.setattr(db, "known_urls", lambda urls: set())
+    monkeypatch.setattr(db, "submit", Mock(side_effect=RuntimeError("publish failed")))
+    with pytest.raises(RuntimeError, match="publish failed"):
+        main.Collector(db).collect()
+    assert not capsys.readouterr().out

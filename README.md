@@ -1,6 +1,6 @@
-# News Radar
+# University project for the Google Cloud Platform course — News Radar
 
-News Radar tracks how eight Polish news feeds cover the same events. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
+News Radar tracks how ten Polish news feeds cover the same events. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
 [Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
 
@@ -62,6 +62,28 @@ Set `TF_VAR_public_dashboard=true` in the local `.env` and run `make up`. Open t
 
 The API and worker still require IAM. Use `make proxy` to trigger an import manually. Set `TF_VAR_public_dashboard=false` and run `make up` to remove public access while keeping the private services. Use `make down` for full cleanup.
 
+### Application monitoring
+
+Open the `monitoring_url` from `make status` with your Google Cloud account. The **News Radar | Feed processing** dashboard groups events by publisher in intervals of at least 15 minutes. [Terraform](infra/monitoring.tf) creates the dashboard and three user-defined log-based counters.
+
+| Metric | What adds one event |
+| --- | --- |
+| `articles_imported` | The collector publishes one new article to Pub/Sub after filtering known URLs. |
+| `articles_analyzed` | The worker completes both Firestore and BigQuery writes for an article. A successful redelivery can count again. |
+| `rss_fetch_errors` | One feed fails during collection after any applicable retries. |
+
+These are processing counts. The source report uses distinct article IDs. An import with no new articles produces a summary log and no article events. Graphs may take several minutes to update. Demo data does not generate pipeline events.
+
+In **Logs Explorer**, use this filter to inspect the application events behind the charts and the summary of each successful import.
+
+```text
+resource.type="cloud_run_revision"
+(resource.labels.service_name="news-api" OR resource.labels.service_name="news-worker")
+jsonPayload.event:*
+```
+
+For a failed feed, inspect `jsonPayload.source`, `reason` and, when available, `http_status`. A response hint can identify a delivery network without establishing why it denied access. Article events carry a hashed ID so you can follow an article across services without logging its URL or content.
+
 ### Services and cost controls
 
 | Service | Role and limits |
@@ -73,6 +95,7 @@ The API and worker still require IAM. Use `make proxy` to trigger an import manu
 | BigQuery | Counts distinct article IDs. Daily partitions expire after eight days. Each report limits billable bytes to 20 MiB. |
 | Cloud Build and Artifact Registry | Builds have a 10-minute timeout. Registry cleanup keeps the two newest images and removes older versions after a day. |
 | Cloud Storage | Stages source archives in a private bucket. Objects expire after a day. Terraform deletes remaining objects with the bucket. |
+| Cloud Logging and Monitoring | Structured application events feed three counters. The only custom metric label is the publisher, drawn from the configured feeds. |
 
 The dashboard checks a single Firestore version marker before reloading articles. A matching ETag avoids downloading an unchanged response. See [the daily cost model](docs/costs.md). These settings reduce usage. They do not enforce a project-wide spending cap. Billing data can arrive late. To conserve student credits, deploy only for tests and presentations. Check Google's pricing for [Cloud Run](https://cloud.google.com/run/pricing), [Cloud Build](https://cloud.google.com/build/pricing) and [BigQuery](https://cloud.google.com/bigquery/pricing), and review [which services support spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
 

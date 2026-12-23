@@ -13,7 +13,7 @@ test('chart, report and topic filters', async({page})=>{
   await expect(page.locator('.tooltip')).toBeVisible()
   await page.locator('.plot').press('Escape')
   await button('Pobierz raport źródeł').click()
-  await expect(page.locator('.report .bar')).toHaveCount(8)
+  await expect(page.locator('.report .bar')).toHaveCount(10)
   await page.locator('.rank-sort').click()
   await expect(page.getByText('Dynamika tematów')).toBeVisible()
   const changes = (await page.locator('.ranking button b').allTextContents()).map(Number)
@@ -94,11 +94,20 @@ test('partial RSS failure keeps headlines available and never leaks into demo', 
   })
   await page.getByRole('button',{name:'Live',exact:true}).click()
   await expect(page.locator('.banner')).toContainText('Bankier (HTTP 503), TVN24 (HTTP 403)')
-  await expect(page.locator('.subtitle')).toContainText('6/8 źródeł')
+  await expect(page.locator('.subtitle')).toContainText('8/10 źródeł')
   await expect(page.locator('.entry')).toHaveCount(12)
   await page.getByRole('button',{name:'Demo',exact:true}).click()
-  await expect(page.locator('.subtitle')).toContainText('8/8 źródeł')
+  await expect(page.locator('.subtitle')).toContainText('10/10 źródeł')
   await expect(page.locator('.banner')).not.toContainText('HTTP')
+})
+
+test('filter WP and Onet stories and show the correct publisher marks', async({page})=>{
+  await page.getByRole('button',{name:'Filtry',exact:true}).click()
+  for(const [name,mark] of [['WP','wp'],['Onet','O']]) {
+    await page.getByLabel('Źródło',{exact:true}).selectOption(name)
+    await expect(page.locator('.entry .publisher strong>span:last-child').first()).toHaveText(name)
+    await expect(page.locator(`.entry .outlet[data-mark="${mark}"]`)).toHaveCount(12)
+  }
 })
 
 test('skip to stories and collapse filters without losing a selection', async({page})=>{

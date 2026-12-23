@@ -21,12 +21,12 @@ Each scenario runs all 96 imports. A visible tab polls every 90 seconds. Assume 
 
 | Usage | Polls | Full reloads | Firestore reads | Read cost | Data sent to Europe | Daily estimate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Imports only | 0 | 0 | 19,200 | $0 | $0 | ~$0.01 |
-| One visible hour | 40 | 4 | 25,240 | $0 | <$0.001 | ~$0.01 |
-| Visible for 24 hours | 960 | 96 | 164,160 | $0.038 | $0.003 | ~$0.05 |
-| Every poll reloads all data for 24 hours | 960 | 960 | 1,460,160 | $0.465 | $0.032 | ~$0.51 |
+| Imports only | 0 | 0 | 24,000 | $0 | $0 | ~$0.01 |
+| One visible hour | 40 | 4 | 30,040 | $0 | <$0.001 | ~$0.01 |
+| Visible for 24 hours | 960 | 96 | 168,960 | $0.039 | $0.003 | ~$0.05 |
+| Every poll reloads all data for 24 hours | 960 | 960 | 1,464,960 | $0.467 | $0.032 | ~$0.51 |
 
-The daily estimate includes a $0.01 planning allowance for TTL, streaming, storage and other small charges. It assumes unused free quotas for compute, messaging, scheduling and queries. A month of continuous viewing at these rates would cost roughly $1.50 with caching or $15.30 with a full reload every time.
+The daily estimate includes a $0.01 planning allowance for writes, TTL, streaming, storage and other small charges. It assumes unused free quotas for compute, messaging, scheduling and queries. A month of continuous viewing at these rates would cost roughly $1.50 with caching or $15.30 with a full reload every time.
 
 ## Public access
 
@@ -34,10 +34,10 @@ The estimates above cover private use. The optional public reader adds one scale
 
 ## How to check the estimate
 
-- **[Firestore Standard](https://cloud.google.com/firestore/pricing)** uses regional prices. Select Belgium in the location picker. [Regional rates](https://techjacksolutions.com/mobile-tools/mobile-backends/firestore-pricing/) per 100,000 operations are $0.033 for reads, $0.099 for writes and $0.011 for deletes. The default database receives 50,000 free reads and 20,000 free writes daily. The collector checks up to 8 feeds × 25 candidate IDs × 96 runs = 19,200 documents. With all new articles, 768 batch metadata writes bring the daily total to 19,968 writes before retries. TTL deletes have no free quota. Expiring 19,200 documents costs about $0.0021.
+- **[Firestore Standard](https://cloud.google.com/firestore/pricing)** uses regional prices. Select Belgium in the location picker. [Regional rates](https://techjacksolutions.com/mobile-tools/mobile-backends/firestore-pricing/) per 100,000 operations are $0.033 for reads, $0.099 for writes and $0.011 for deletes. The default database receives 50,000 free reads and 20,000 free writes daily. The collector checks up to 10 feeds × 25 candidate IDs × 96 runs = 24,000 documents. With all new articles, 960 batch metadata writes bring the daily total to 24,960 writes before retries. The 4,960 writes above the free quota would cost about $0.0049. Known articles are normally skipped. TTL deletes have no free quota. Expiring 24,000 documents costs about $0.0026.
 - The **[network estimate](https://cloud.google.com/vpc/network-pricing)** uses $0.12/GiB for European internet delivery. A 0.30 MB compressed response repeated 960 times sends about 0.268 GiB. Without compression, 0.82 MB per response costs about $0.088 per day.
 - Both private **[Cloud Run](https://cloud.google.com/run/pricing)** services scale to zero. At one vCPU and 512 MiB, 3,000 active instance-seconds per day cost about $0.076 before free usage. That example uses 90,000 vCPU-seconds in 30 days, below the monthly 180,000 allowance. Other projects can consume shared quotas.
-- **[BigQuery](https://cloud.google.com/bigquery/pricing)** charges for streaming. At $0.01 per 200 MiB with a 1 KB minimum per streamed row, 19,200 small rows cost roughly $0.001. A report caps billed data at 20 MiB, about $0.00012 at $6.25/TiB beyond the free 1 TiB/month.
+- **[BigQuery](https://cloud.google.com/bigquery/pricing)** charges for streaming. At $0.01 per 200 MiB with a 1 KB minimum per streamed row, 24,000 small rows cost roughly $0.001. A report caps billed data at 20 MiB, about $0.00012 at $6.25/TiB beyond the free 1 TiB/month.
 - Two one-minute **[Cloud Build](https://cloud.google.com/build/pricing)** default-pool builds on `e2-standard-2` cost $0.012 before the 2,500 free minutes per month. [Artifact Registry](https://cloud.google.com/artifact-registry/pricing) includes 0.5 GiB-month, [Pub/Sub](https://cloud.google.com/pubsub/pricing) includes 10 GiB of basic throughput per month and [Cloud Scheduler](https://cloud.google.com/scheduler/pricing) includes three jobs per billing account.
 
 The $1 reserve is a planning choice. Terraform enforces no project-wide spending cap. Check **Billing → Credits** before each session and **Billing → Reports** afterwards, allowing for reporting delays.

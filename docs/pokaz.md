@@ -5,7 +5,7 @@
 1. Run `make up` early. Project creation, API activation, image builds and IAM propagation take several minutes.
 2. Run `make cloud-test` at least once before presenting. The [first scheduled job in a region](https://docs.cloud.google.com/scheduler/docs/schedule-run-cron-job) may take up to five minutes to start. Leave at least one minute between imports.
 3. If the optional public dashboard is enabled, share the URL from `make status` under `public_url`. For operator controls, run `make proxy`. Open the [live dashboard](http://127.0.0.1:8081/) and [demo dashboard](http://127.0.0.1:8081/?demo=true) in separate tabs.
-4. Use `make status` to find the project ID. Select that project in Google Cloud Console. Open the [offline diagram viewer](diagramy.html) at **C2 · Containers**.
+4. Use `make status` to find the project ID and open `monitoring_url`. Select the last six hours. Open the [application log filter](../README.md#application-monitoring) in Logs Explorer and the [offline diagram viewer](diagramy.html) at **C2 · Containers**.
 
 ## Walkthrough
 
@@ -14,7 +14,7 @@
 | 0:00–0:40 | In Demo mode, select seven days and switch the topic ranking to change. | Start with a rise in coverage, then select the topic to see the articles behind it. Point out that the demo data is synthetic. |
 | 0:40–1:25 | Filter by publisher, open a story, save it and follow the keyword *uczelnie* (universities). | Different publishers cover the same events. Shared words help match headlines. The sentiment rules can miss irony. |
 | 1:25–2:10 | Show the container diagram and the RSS import sequence. | Cloud Scheduler calls the API every 15 minutes. The collector publishes batches to Pub/Sub. A private worker writes results to Firestore and BigQuery. |
-| 2:10–3:20 | Run `make cloud-test`. Show the Cloud Run logs for `news-api` and `news-worker`, then refresh Live mode. | The test triggers the real scheduler. Compare the document count with the query result. Importing the same URL again should leave the unique article count unchanged. |
+| 2:10–3:20 | Show an `import_complete` log, the three Cloud Monitoring charts and the [Terraform metric filters](../infra/monitoring.tf). | Follow an article ID from publication to analysis. A failed feed increments its own counter while other feeds continue. If a scheduled import finds no new articles, the summary shows zero queued. |
 | 3:20–4:20 | Load the source report, follow a link to the original article and inspect a chart interval. | Firestore supplies recent articles. BigQuery aggregates a full week of data. The report and dashboard can cover different time windows. |
 | 4:20–5:00 | Show the [Cloud Run configuration](../infra/run.tf), stop the proxy and start `make down`. | All services scale to zero between requests. The scheduler still triggers the API, so the final step removes the project. Allow extra time for cleanup. |
 

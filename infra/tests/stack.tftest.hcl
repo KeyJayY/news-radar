@@ -92,3 +92,26 @@ run "publish" {
     error_message = "Only the optional read-only service may allow anonymous users."
   }
 }
+
+run "monitoring" {
+  command = plan
+  assert {
+    condition = (
+      google_project_service.api["monitoring"].service == "monitoring.googleapis.com" &&
+      length(google_logging_metric.news) == 3 &&
+      alltrue([for name, metric in google_logging_metric.news :
+        strcontains(metric.filter, "jsonPayload.event=\"${name}\"") &&
+        strcontains(metric.filter, name == "articles_analyzed" ? "news-worker" : "news-api") &&
+        metric.metric_descriptor[0].metric_kind == "DELTA" &&
+        metric.label_extractors.publisher == "EXTRACT(jsonPayload.source)"
+      ])
+    )
+    error_message = "Counters must match application events on the correct Cloud Run service and group by publisher."
+  }
+  assert {
+    condition = alltrue([for name in keys(google_logging_metric.news) :
+      strcontains(google_monitoring_dashboard.pipeline.dashboard_json, "logging.googleapis.com/user/${name}")
+    ])
+    error_message = "The monitoring dashboard must include all three counters."
+  }
+}

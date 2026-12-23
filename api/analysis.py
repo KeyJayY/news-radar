@@ -15,6 +15,8 @@ FEEDS = {
     "Polsat News": "https://www.polsatnews.pl/rss/wszystkie.xml",
     "RMF24": "https://www.rmf24.pl/feed",
     "Interia": "https://wydarzenia.interia.pl/feed",
+    "WP": "https://wiadomosci.wp.pl/rss.xml",
+    "Onet": "https://wiadomosci.onet.pl/.feed",
     "Spider's Web": "https://spidersweb.pl/feed",
     "Niebezpiecznik": "https://niebezpiecznik.pl/feed/",
     "Bankier": "https://www.bankier.pl/rss/wiadomosci.xml",

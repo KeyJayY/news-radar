@@ -8,6 +8,8 @@ const marks: Record<string,[string,string,string?]> = {
   'Polsat News':['P','#ea791a'],
   RMF24:['RMF','#ffda1a','#152c71'],
   Interia:['i','#df2b32'],
+  WP:['wp','#dc1827'],
+  Onet:['O','#ffca05','#171717'],
   "Spider's Web":['SW','#1c1c1c'],
   Niebezpiecznik:['N!','#bd262b'],
   Bankier:['B','#165396'],

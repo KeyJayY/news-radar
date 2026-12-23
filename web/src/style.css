@@ -145,6 +145,8 @@ select,form input {flex:1; min-width:0; font-size:15px; border:1px solid var(--l
 .outlet {display:inline-grid; place-items:center; flex:none; width:18px; height:18px; font-weight:850; letter-spacing:-.045em; border-radius:4px; font-size:12px; line-height:1}
 .outlet[data-mark="24"] {border-radius:50%; font-size:9px; outline:1px solid white; outline-offset:-2px}
 .outlet[data-mark="RMF"] {font-size:7.5px; font-style:italic; letter-spacing:-.075em; padding-right:1px}
+.outlet[data-mark="wp"] {font-size:10px; text-transform:none; letter-spacing:-.09em}
+.outlet[data-mark="O"] {border-radius:50%; font-weight:900}
 .outlet[data-mark="i"],.outlet[data-mark="B"],.outlet[data-mark="N"] {font:800 14px/1 var(--serif)}
 .outlet[data-mark="SW"],.outlet[data-mark="N!"] {font-size:9px}
 .entry-body {display:block; flex:1; min-width:0}

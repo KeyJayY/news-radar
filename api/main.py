@@ -18,12 +18,36 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
-from .analysis import FEEDS, canonical, feed_error_detail, fetch
+from .analysis import FEEDS, article_id, canonical, feed_error_detail, fetch
 from .demo import demo as demo_data
 from .store import CloudStore, open_store
 
 log = logging.getLogger("uvicorn.error")
 WEB = Path(__file__).resolve().parents[1] / "web/dist"
+
+
+def event(name, source, *, severity="INFO", **fields):
+    # Cloud Run collects one JSON object per line. Never include remote text or URLs.
+    print(json.dumps({"event": name, "source": source, "severity": severity, **fields}), flush=True)
+
+
+def feed_failure(source, error, detail):
+    fields = {}
+    if isinstance(error, httpx.HTTPStatusError):
+        response = error.response
+        fields["http_status"] = response.status_code
+        fields["redirects"] = len(response.history)
+        # Record only recognized response signals, never arbitrary header values.
+        headers = response.headers
+        if headers.get("cf-mitigated") == "challenge":
+            fields["response_hint"] = "cloudflare_challenge"
+        elif "cf-ray" in headers:
+            fields["response_hint"] = "cloudflare"
+        elif "x-amz-cf-id" in headers:
+            fields["response_hint"] = "cloudfront"
+        elif headers.get("server", "").lower() == "akamaighost":
+            fields["response_hint"] = "akamai"
+    event("rss_fetch_errors", source, severity="WARNING", reason=detail, **fields)
 
 
 class Collector:
@@ -52,7 +76,10 @@ class Collector:
                     except (httpx.HTTPError, ValueError, OSError, OverflowError) as err:
                         source = tasks[task]
                         failed[source] = feed_error_detail(err)
-                        log.warning("RSS %s: %s", source, failed[source])
+                        if isinstance(self.store, CloudStore):
+                            feed_failure(source, err, failed[source])
+                        else:
+                            log.warning("RSS %s: %s", source, failed[source])
             self.error_details = failed
             if not rows:
                 raise HTTPException(503, "Kanały RSS są niedostępne. Spróbuj ponownie później.")
@@ -60,6 +87,10 @@ class Collector:
                 for url in self.store.known_urls(rows):
                     rows.pop(url, None)
             count = self.store.submit(list(rows.values())) if rows else 0
+            if isinstance(self.store, CloudStore):
+                for url, row in rows.items():
+                    event("articles_imported", row["source"], article_id=article_id(url))
+                event("import_complete", "all", queued=count, failed_feeds=len(failed))
             return {"added": count, "queued": isinstance(self.store, CloudStore), "errors": sorted(failed),
                     "errorDetails": failed}
         finally:
@@ -122,6 +153,8 @@ def create_app(store=None, role=None):
             except (TypeError, ValueError, AttributeError) as err:
                 raise HTTPException(400, "Błędna paczka RSS") from err
             store.persist(items)
+            for item in items:
+                event("articles_analyzed", item["source"], article_id=article_id(item["url"]))
             return {"processed": len(items)}
 
         return app

@@ -62,7 +62,7 @@ resource "google_project_service" "api" {
   for_each = toset([
     "artifactregistry", "bigquery", "cloudbuild", "cloudresourcemanager",
     "cloudscheduler", "firestore", "iam", "iamcredentials", "logging",
-    "pubsub", "run", "storage"
+    "monitoring", "pubsub", "run", "storage"
   ])
   project = local.project
   service = "${each.key}.googleapis.com"

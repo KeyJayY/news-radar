@@ -6,10 +6,10 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 65/65 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 16/16 passed | Desktop and mobile Chrome layouts, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 67/67 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 18/18 passed | Desktop and mobile Chrome layouts, WP and Onet filters, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
-| `terraform -chdir=infra test` | 3/3 passed | Project setup, private deployment and optional public reader using mock providers |
+| `terraform -chdir=infra test` | 4/4 passed | Project setup, private deployment, optional public reader, log-based counters and dashboard filters using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
 The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
@@ -62,3 +62,17 @@ node scripts/diagrams.cjs
 ## Public reader verification
 
 An anonymous Chrome session opened the Cloud Run URL directly and loaded the live dashboard, source report and article details. The first successful public snapshot contained 113 articles from six publishers. The private API returned HTTP 403 to anonymous users. The public service rejected POST requests to both import and push paths with HTTP 405. A conditional request returned HTTP 304. The first requests briefly returned HTTP 502 while the new service identity received access to the private API.
+
+## Monitoring verification
+
+On December 23, 2026, Terraform enabled Cloud Monitoring and created three user-defined log-based counters and the **News Radar | Feed processing** dashboard in the public deployment. The follow-up plan reported no changes. The scheduler check found 120 distinct articles in both Firestore and BigQuery. The public reader returned the same 120 articles.
+
+| Event during the test import | Application logs | Cloud Monitoring |
+| --- | ---: | ---: |
+| Articles published to Pub/Sub | 1 | 1 |
+| Articles saved by the worker | 1 | 1 |
+| Feeds that failed | 2 | 2 |
+
+The collector and worker recorded the same hashed article ID for Polsat News. The two failure series identified TVN24 and Bankier. The local collector parsed 25 entries from each of these feeds. Cloud Run received HTTP 403 for both without following a redirect. The TVN24 response carried a CloudFront identifier. [CloudFront can relay a 403 from multiple sources](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/http-403-permission-denied.html), so the exact rule remains unknown. The Bankier response included [Cloudflare's challenge header](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/).
+
+To repeat the check, run `make cloud-test`, then use the [log filter and dashboard](../README.md#application-monitoring). Allow time for metrics to appear. Counts vary with feed availability and newly published articles. The two article counters can remain flat during a successful run if every URL is already known.
