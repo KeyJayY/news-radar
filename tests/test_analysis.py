@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from email.utils import formatdate
 from types import SimpleNamespace
+from unittest.mock import Mock
 from xml.sax.saxutils import escape
 
 import httpx
@@ -19,11 +20,16 @@ def serve(monkeypatch):
     """Replace only the transport, keeping httpx status and streaming behaviour."""
     monkeypatch.setattr(analysis, "time", SimpleNamespace(time=lambda: NOW))
 
+    monkeypatch.setattr(analysis, "sleep", lambda _: None)
+
     def configure(content, status=200):
         @contextmanager
         def stream(method, url, **kwargs):
             assert (method, url) == ("GET", FEED[1])
             assert kwargs["timeout"] > 0
+            assert kwargs["headers"]["User-Agent"].startswith("NewsRadar/")
+            for mime in ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml"):
+                assert mime in kwargs["headers"]["Accept"]
             yield httpx.Response(status, content=content, request=httpx.Request(method, url))
 
         monkeypatch.setattr(analysis.httpx, "stream", stream)
@@ -125,3 +131,58 @@ def test_analysis_identity_depends_on_url_not_headline():
 def test_topic_weighting_and_sentiment(title, summary, topic, tone):
     row = analysis.analyze({"url": "", "title": title, "summary": summary})
     assert (row["topic"], row["sentiment"]) == (topic, tone)
+
+
+def http_failure(code, headers=None):
+    request = httpx.Request("GET", FEED[1])
+    response = httpx.Response(code, request=request, headers=headers)
+    return httpx.HTTPStatusError("upstream failure", request=request, response=response)
+
+
+@pytest.mark.parametrize("error", [
+    http_failure(502), http_failure(503), http_failure(504),
+    httpx.ReadTimeout("slow"), httpx.ConnectTimeout("unavailable"),
+])
+def test_one_transient_failure_can_recover(monkeypatch, error):
+    download = Mock(side_effect=[error, rss(entry("ok"))])
+    pause = Mock()
+    monkeypatch.setattr(analysis, "_download", download)
+    monkeypatch.setattr(analysis, "sleep", pause)
+    assert analysis.fetch(FEED)[0]["url"] == "https://example.org/ok"
+    assert download.call_count == 2
+    assert pause.call_count == 1 and 0 < pause.call_args.args[0] < 1
+
+
+@pytest.mark.parametrize(("error", "attempts", "detail"), [
+    (http_failure(401), 1, "HTTP 401"),
+    (http_failure(403), 1, "HTTP 403"),
+    (http_failure(404), 1, "HTTP 404"),
+    (http_failure(429), 1, "HTTP 429"),
+    (http_failure(500), 1, "HTTP 500"),
+    (http_failure(503, {"Retry-After": "30"}), 1, "HTTP 503"),
+    (http_failure(504), 2, "HTTP 504"),
+    (httpx.ReadTimeout("slow"), 2, "Timeout"),
+    (httpx.ConnectError("unavailable"), 1, "Network error"),
+    (analysis.FeedTooLarge(), 1, "Feed too large"),
+])
+def test_retries_are_bounded_and_respect_server_response(monkeypatch, error, attempts, detail):
+    download = Mock(side_effect=error)
+    pause = Mock()
+    monkeypatch.setattr(analysis, "_download", download)
+    monkeypatch.setattr(analysis, "sleep", pause)
+    with pytest.raises(type(error)) as exc:
+        analysis.fetch(FEED)
+    assert download.call_count == attempts
+    assert pause.call_count == attempts - 1
+    assert analysis.feed_error_detail(exc.value) == detail
+
+
+@pytest.mark.parametrize(("body", "reason"), [
+    (b"<html><body>Unavailable</body></html>", "Invalid feed"),
+    (rss(entry("old", NOW - 8 * 86400)), "No recent entries"),
+])
+def test_invalid_and_stale_feeds_have_distinct_reasons(serve, body, reason):
+    serve(body)
+    with pytest.raises(ValueError) as err:
+        analysis.fetch(FEED)
+    assert analysis.feed_error_detail(err.value) == reason

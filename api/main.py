@@ -12,10 +12,11 @@ from collections import Counter
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .analysis import FEEDS, canonical, fetch
+from .analysis import FEEDS, canonical, feed_error_detail, fetch
 from .demo import demo as demo_data
 from .store import CloudStore, open_store
 
@@ -29,7 +30,7 @@ class Collector:
         self.store = store
         self.lock = threading.Lock()
         self.last = 0
-        self.errors = []
+        self.error_details = {}
 
     def collect(self):
         if not self.lock.acquire(blocking=False):
@@ -39,7 +40,7 @@ class Collector:
                 raise HTTPException(429, "Odczekaj minutę między aktualizacjami.")
             self.last = int(time.time())
             rows = {}
-            failed = []
+            failed = {}
             with ThreadPoolExecutor(max_workers=8) as pool:
                 tasks = {pool.submit(fetch, pair): pair[0] for pair in FEEDS.items()}
                 for task in as_completed(tasks):
@@ -47,16 +48,18 @@ class Collector:
                         for article in task.result():
                             rows[article["url"]] = article
                     except (httpx.HTTPError, ValueError, OSError, OverflowError) as err:
-                        failed.append(tasks[task])
-                        log.warning("RSS %s: %s", tasks[task], type(err).__name__)
-            self.errors = sorted(failed)
+                        source = tasks[task]
+                        failed[source] = feed_error_detail(err)
+                        log.warning("RSS %s: %s", source, failed[source])
+            self.error_details = failed
             if not rows:
                 raise HTTPException(503, "Kanały RSS są niedostępne. Spróbuj ponownie później.")
             if isinstance(self.store, CloudStore):
                 for known in self.store.recent():
                     rows.pop(known["url"], None)
             count = self.store.submit(list(rows.values())) if rows else 0
-            return {"added": count, "queued": isinstance(self.store, CloudStore), "errors": self.errors}
+            return {"added": count, "queued": isinstance(self.store, CloudStore), "errors": sorted(failed),
+                    "errorDetails": failed}
         finally:
             self.lock.release()
 
@@ -125,15 +128,24 @@ def create_app(store=None, role=None):
         # Local requests must not be triggerable by a form on an unrelated website.
         if request.headers.get("sec-fetch-site", "none") not in {"same-origin", "none"}:
             raise HTTPException(403, "Wymagane to samo źródło żądania.")
-        return collector.collect()
+        try:
+            return collector.collect()
+        except HTTPException as err:
+            if err.status_code != 503:
+                raise
+            details = collector.error_details
+            return JSONResponse(status_code=503, content={
+                "detail": err.detail, "errors": sorted(details), "errorDetails": details,
+            })
 
     @app.get("/api/news")
     def news(demo: bool = False):
         articles = demo_data() if demo else store.recent()
+        details = {} if demo else collector.error_details
         return {"articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
                 "updated": (int(time.time()) if demo else collector.last) or
                            (articles[0]["ts"] if articles else 0),
-                "errors": [] if demo else collector.errors}
+                "errors": sorted(details), "errorDetails": details}
 
     @app.get("/api/report")
     def report(demo: bool = False):

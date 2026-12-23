@@ -4,6 +4,7 @@ import hashlib
 import html
 import re
 import time
+from time import sleep
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
@@ -62,19 +63,65 @@ def analyze(item):
                 sentiment=(tone > 0) - (tone < 0))
 
 
-def fetch(pair):
-    source, url = pair
-    with httpx.stream("GET", url, follow_redirects=True, timeout=6,
-                      headers={"User-Agent": "NewsRadar/1.0 (educational RSS reader)"}) as response:
+class FeedTooLarge(ValueError):
+    pass
+
+
+class NoRecentEntries(ValueError):
+    pass
+
+
+def feed_error_detail(error):
+    """Only return controlled categories. Remote messages or URLs may contain secrets."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"HTTP {error.response.status_code}"
+    if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+        return "Timeout"
+    if isinstance(error, (httpx.HTTPError, OSError)):
+        return "Network error"
+    if isinstance(error, FeedTooLarge):
+        return "Feed too large"
+    if isinstance(error, NoRecentEntries):
+        return "No recent entries"
+    return "Invalid feed"
+
+
+def _download(url):
+    headers = {
+        "User-Agent": "NewsRadar/1.0 (educational RSS reader)",
+        "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9",
+    }
+    with httpx.stream("GET", url, follow_redirects=True, timeout=6, headers=headers) as response:
         response.raise_for_status()
         data = bytearray()
         for block in response.iter_bytes(65536):
             data.extend(block)
             if len(data) > 2_500_000:
-                raise ValueError("Za duży kanał RSS")
+                raise FeedTooLarge("Za duży kanał RSS")
+        return bytes(data)
+
+
+def _download_with_retry(url):
+    try:
+        return _download(url)
+    except httpx.HTTPStatusError as err:
+        if err.response.status_code not in (502, 503, 504) or "retry-after" in err.response.headers:
+            raise
+    except (httpx.TimeoutException, TimeoutError):
+        pass
+    sleep(0.35)
+    return _download(url)
+
+
+def fetch(pair):
+    source, url = pair
+    data = _download_with_retry(url)
     now = int(time.time())
     items = {}
-    for entry in feedparser.parse(bytes(data)).entries[:40]:
+    parsed = feedparser.parse(data)
+    if not parsed.get("version") and not parsed.entries:
+        raise ValueError("Invalid RSS or Atom response")
+    for entry in parsed.entries[:40]:
         link = canonical(entry.get("link", ""))
         date = entry.get("published_parsed") or entry.get("updated_parsed")
         ts = min(calendar.timegm(date), now) if date else now
@@ -83,5 +130,5 @@ def fetch(pair):
             items[link] = dict(source=source, url=link, title=title,
                                summary=clean(entry.get("summary", ""), 480), ts=ts)
     if not items:
-        raise ValueError("Brak aktualnych wpisów")
+        raise NoRecentEntries("Brak aktualnych wpisów")
     return list(items.values())[:25]

@@ -1,6 +1,7 @@
 import base64
 import json
 import time
+from types import SimpleNamespace
 
 import httpx
 from fastapi.testclient import TestClient
@@ -42,8 +43,11 @@ def test_all_sources_down(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main, "fetch", fail)
     api = TestClient(main.create_app(LocalStore(tmp_path / "empty.sqlite")))
-    assert api.post("/api/collect").status_code == 503
-    assert len(api.get("/api/news").json()["errors"]) == len(main.FEEDS)
+    response = api.post("/api/collect")
+    assert response.status_code == 503 and response.json()["detail"]
+    for result in (response.json(), api.get("/api/news").json()):
+        assert result["errors"] == sorted(main.FEEDS)
+        assert result["errorDetails"] == dict.fromkeys(main.FEEDS, "Invalid feed")
 
 
 def test_push_roundtrip(monkeypatch):
@@ -62,3 +66,30 @@ def test_push_roundtrip(monkeypatch):
     for payload in ["###", base64.b64encode(json.dumps([dict(ROW, url="javascript:x")]).encode()).decode()]:
         assert worker.post("/api/push", json={"message": {"data": payload}}).status_code == 400
 
+
+
+def test_feed_diagnostics_expose_only_safe_categories_and_clear_on_recovery(tmp_path, monkeypatch, caplog):
+    def feed(pair):
+        if pair[0] == "Bankier":
+            request = httpx.Request("GET", "https://example.org/rss?token=secret-value")
+            httpx.Response(403, request=request, content=b"secret-value").raise_for_status()
+        if pair[0] == "Interia":
+            raise httpx.ReadTimeout("secret-value")
+        return [ROW]
+
+    monkeypatch.setattr(main, "fetch", feed)
+    db = LocalStore(tmp_path / "news.sqlite")
+    api = TestClient(main.create_app(db))
+    for result in (api.post("/api/collect").json(), api.get("/api/news").json()):
+        assert result["errors"] == ["Bankier", "Interia"]
+        assert result["errorDetails"] == {"Bankier": "HTTP 403", "Interia": "Timeout"}
+        assert "secret-value" not in str(result)
+    assert "RSS Bankier: HTTP 403" in caplog.text
+    assert "secret-value" not in caplog.text
+    assert api.get("/api/news?demo=true").json()["errorDetails"] == {}
+
+    monkeypatch.setattr(main, "fetch", lambda _: [ROW])
+    now = time.time()
+    monkeypatch.setattr(main, "time", SimpleNamespace(time=lambda: now + 61))
+    for result in (api.post("/api/collect").json(), api.get("/api/news").json()):
+        assert result["errors"] == [] and result["errorDetails"] == {}
