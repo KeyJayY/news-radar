@@ -1,26 +1,33 @@
-# News Radar na zaliczeniu
+# Five-minute News Radar demo
 
-## Przygotowanie
+## Before class
 
-Uruchom `make up` z wyprzedzeniem. Wykonaj `make cloud-test` przynajmniej raz przed zajęciami. [Pierwszy start harmonogramu w regionie](https://docs.cloud.google.com/scheduler/docs/schedule-run-cron-job) może zająć do pięciu minut. Między wywołaniami importu zachowaj co najmniej minutę odstępu. Tworzenie projektu, aktywacja API, budowa obrazu i przydzielanie uprawnień zajmują kilka minut. Przygotuj dwie karty z panelem po `make proxy`, [Live](http://127.0.0.1:8081/) i [Demo](http://127.0.0.1:8081/?demo=true). W konsoli Google Cloud wybierz projekt z `make status`. Trzymaj pod ręką [diagram kontenerów](architektura.md#c2).
+1. Run `make up` early. Project creation, API activation, image builds and IAM propagation take several minutes.
+2. Run `make cloud-test` at least once before presenting. The [first scheduled job in a region](https://docs.cloud.google.com/scheduler/docs/schedule-run-cron-job) may take up to five minutes to start. Leave at least one minute between imports.
+3. Run `make proxy`. Open the [live dashboard](http://127.0.0.1:8081/) and [demo dashboard](http://127.0.0.1:8081/?demo=true) in separate tabs.
+4. Use `make status` to find the project ID. Select that project in Google Cloud Console. Open the [offline diagram viewer](diagramy.html) at **C2 · Containers**.
 
-## Plan na pięć minut
+## Walkthrough
 
-| Czas | Co pokazać | O czym powiedzieć |
+| Time | Show | Explain |
 | --- | --- | --- |
-| 0:00–0:40 | Tryb Demo, wykres tygodniowy i ranking zmian | Z jednego panelu można przejść od zjawiska do artykułów. Dane demonstracyjne są syntetyczne. |
-| 0:40–1:25 | Temat, filtr redakcji, szczegóły wpisu, zakładka i obserwowanie frazy „uczelnie” | Źródła dotyczą często tych samych wydarzeń. Ranking dopasowań korzysta ze wspólnych słów. Reguły sentymentu nie rozumieją ironii. |
-| 1:25–2:10 | Widok C2 i diagram sekwencji | Cloud Scheduler wywołuje API co 15 minut. Kolektor wysyła partie do Pub/Sub. Prywatny proces wykonawczy zapisuje dane w Firestore i BigQuery. |
-| 2:10–3:20 | `make cloud-test`, logi usług news-api i news-worker w Cloud Run oraz karta Live | Wywołujemy rzeczywisty harmonogram. Pokazujemy liczbę dokumentów i wynik zapytania. Po imporcie odświeżamy stronę. Ponowne pobranie tego samego adresu nie powinno dodać drugiej kopii. |
-| 3:20–4:20 | „Pobierz raport źródeł”, źródło oryginalnego artykułu i szczegóły wykresu | Panel potrzebuje szybkiego odczytu dokumentów, raport agreguje cały tydzień. Zakresy listy i raportu mogą się różnić. |
-| 4:20–5:00 | Konfiguracja Cloud Run w Terraform, a następnie `make down` | Każda usługa skaluje się do zera. Harmonogram nadal budzi aplikację. Usuwamy projekt po prezentacji i czekamy na zakończenie operacji. |
+| 0:00–0:40 | In Demo mode, select seven days and switch the topic ranking to change. | Start with a rise in coverage, then select the topic to see the articles behind it. Point out that the demo data is synthetic. |
+| 0:40–1:25 | Filter by publisher, open a story, save it and follow the keyword *uczelnie* (universities). | Different publishers cover the same events. Shared words help match headlines. The sentiment rules can miss irony. |
+| 1:25–2:10 | Show the container diagram and the RSS import sequence. | Cloud Scheduler calls the API every 15 minutes. The collector publishes batches to Pub/Sub. A private worker writes results to Firestore and BigQuery. |
+| 2:10–3:20 | Run `make cloud-test`. Show the Cloud Run logs for `news-api` and `news-worker`, then refresh Live mode. | The test triggers the real scheduler. Compare the document count with the query result. Importing the same URL again should leave the unique article count unchanged. |
+| 3:20–4:20 | Load the source report, follow a link to the original article and inspect a chart interval. | Firestore supplies recent articles. BigQuery aggregates a full week of data. The report and dashboard can cover different time windows. |
+| 4:20–5:00 | Show the [Cloud Run configuration](../infra/run.tf), stop the proxy and start `make down`. | Both services scale to zero between requests. The scheduler still triggers the API, so the final step removes the project. Allow extra time for cleanup. |
 
-**Przed wyjściem** sprawdź wynik `terraform -chdir=infra state list`. Powinien być pusty. Usunięty projekt może być jeszcze widoczny jako oczekujący na ostateczne usunięcie.
+**Before leaving**, run `terraform -chdir=infra state list`. It should return an empty list. Google Cloud may still show the project as pending deletion.
 
-## Pytania prowadzącego
+## Questions to prepare for
 
-- **Co przy awarii jednego portalu?** Pozostałe źródła działają niezależnie. API zwraca nazwy niedostępnych kanałów. Przy awarii wszystkich źródeł zwraca HTTP 503 i zachowuje ostatnie dane.
-- **Co przy dwukrotnym dostarczeniu komunikatu?** Firestore nadpisuje dokument o stałym identyfikatorze. BigQuery może przechować drugi wiersz, więc raport liczy różne identyfikatory.
-- **Co w razie awarii po zapisie do Firestore?** Proces zwraca błąd, Pub/Sub ponawia dostarczenie. Po upływie retencji wiadomości dane mogą się rozjechać. W wersji produkcyjnej przydałaby się kolejka błędów i proces uzgadniania obu baz.
-- **Kto może korzystać z panelu?** W chmurze wymagane są uprawnienia wywołania usługi. Operator łączy się przez lokalne proxy. Harmonogram i Pub/Sub używają odrębnych tożsamości.
-- **Co w razie braku internetu?** Po wcześniejszym `make setup` można pokazać [lokalny tryb Demo](http://127.0.0.1:8080/?demo=true) przez `make demo`. Wyniki testu GCP pokaż osobno.
+**What if one publisher goes offline?** The collector continues with the remaining feeds and reports unavailable sources by name. If every feed fails, the API returns HTTP 503 and preserves previously collected data.
+
+**What if Pub/Sub delivers a message twice?** Firestore writes to the same document ID. BigQuery can store a second row, so the report counts distinct article IDs.
+
+**What if BigQuery fails after Firestore succeeds?** The worker returns an error and Pub/Sub retries the batch. If the message expires before delivery succeeds, the stores may disagree. A production deployment could add a dead-letter topic and a reconciliation job.
+
+**Who can access the dashboard?** Cloud Run checks invocation permissions. The operator connects through a local authenticated proxy. Cloud Scheduler and Pub/Sub use separate service accounts.
+
+**What if there is no internet connection?** Run `make setup` before class. Then use `make demo` and open the [local demo](http://127.0.0.1:8080/?demo=true). Show the [recorded cloud test results](testy.md) separately.

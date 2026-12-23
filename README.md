@@ -1,76 +1,83 @@
 # News Radar
 
-Jak zmienia się zainteresowanie tematem i jak opisują go różne redakcje? News Radar zbiera publikacje z ośmiu polskich kanałów RSS, porządkuje je tematycznie i pozwala porównać nagłówki kilku portali.
+News Radar tracks how eight Polish news feeds cover the same events. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
-![Panel News Radar w trybie demonstracyjnym](docs/panel.png)
+[Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Terraform](infra/)
 
-[Architektura C4 i graf wdrożenia](docs/architektura.md) · [Scenariusz zaliczenia](docs/pokaz.md) · [Wyniki testów](docs/testy.md) · [Infrastruktura Terraform](infra/)
+![News Radar dashboard showing publication volume, topics and sentiment in demo mode](docs/panel.png)
 
-Do prezentacji bez internetu otwórz lokalnie [diagramy.html](docs/diagramy.html). Strzałki w lewo i w prawo przełączają widoki. Plik zawiera wszystkie sześć diagramów w formacie wektorowym.
+## Run locally
 
-## Szybki start lokalny
-
-Potrzebujesz Pythona 3.13, Node.js 24 lub 25 z npm oraz Make. Polecenia wykonuj w głównym katalogu repozytorium.
+Install Python 3.13, Node.js 24 or 25 with npm, and Make. Run these commands from the repository root.
 
 ```bash
 make setup
 make dev
 ```
 
-Otwórz [panel](http://127.0.0.1:8080/) lub [tryb demo](http://127.0.0.1:8080/?demo=true). Przy pierwszym starcie pobranie RSS zajmuje kilka sekund. Dane zapisują się w lokalnym pliku SQLite. Serwer odświeża kanały co kwadrans, przeglądarka odpytuje API co 90 sekund. Zatrzymaj serwer przez Ctrl+C.
+Open the [live dashboard](http://127.0.0.1:8080/) or the [demo dashboard](http://127.0.0.1:8080/?demo=true). The first import takes a few seconds. The server stores articles in SQLite and fetches feeds every 15 minutes. An active browser tab checks the API every 90 seconds. Press Ctrl+C to stop the server.
 
-- `make demo` uruchamia serwer bez automatycznych importów. Wybierz zakładkę **Demo**. 720 fikcyjnych wpisów powstaje w pamięci, bez zapisu do baz. Ten tryb działa bez internetu po pobraniu zależności.
-- `make import` wykonuje jednorazowy lokalny import. Lista źródeł i reguły klasyfikacji są w [api/analysis.py](api/analysis.py).
-- `make dev PORT=8090` wybiera inny port.
-- Do pracy nad interfejsem uruchom dodatkowo `cd web && npm run dev`. Serwer Vite przekazuje zapytania API na port 8080.
-
-### Funkcje
-
-| Widok | Co można sprawdzić |
+| Command | Purpose |
 | --- | --- |
-| Przegląd | Liczbę publikacji w ciągu 6 lub 24 godzin albo 7 dni. Kliknij serię, aby ją ukryć. Najedź na wykres lub użyj strzałek. |
-| Popularne tematy | Przełącz „Publikacje” na „Zmiana”. Dla okresu 24 godzin wynik +8 oznacza osiem artykułów więcej w ostatnich 12 godzinach niż w poprzednich 12. Kliknięcie tematu otwiera listę. |
-| Wiadomości | Wyszukiwanie i filtrowanie po źródle, temacie i sentymencie. Kliknij nagłówek, aby porównać podobne publikacje i otworzyć oryginał. |
-| Obserwowane i Zapisane | Dodawanie słów kluczowych i zakładek. Przeglądarka zachowuje je w localStorage dla danego adresu. |
-| Raport źródeł | Zestawienie ostatnich siedmiu dni z SQLite lokalnie lub BigQuery w GCP. |
+| `make demo` | Start the server without scheduled imports. Select **Demo** for 720 synthetic articles generated in memory. This works offline after setup. |
+| `make import` | Fetch the feeds once. See [the source list and classification rules](api/analysis.py). |
+| `make dev PORT=8090` | Serve the dashboard on a different port. |
+| `cd web && npm run dev` | Start Vite for frontend development in a second terminal. Vite forwards API requests to port 8080. |
 
-Sentyment jest szacunkiem opartym na słowniku. Ten sam link po odrzuceniu parametrów śledzących ma stały identyfikator. Podobieństwo nagłówków opiera się na wspólnych słowach i bywa niedokładne. Lista obejmuje maksymalnie 1500 najnowszych publikacji z siedmiu dni. Pojedynczy import pobiera do 25 wpisów na kanał. Pierwsze uruchomienie nie odtwarza całej historii portali.
+## Explore the dashboard
 
-## Wdrożenie na Google Cloud
+The interface and news feeds are in Polish. The labels below match what you see on screen.
 
-Terraform tworzy odrębny projekt z losowym sufiksem. Potrzebujesz Terraform 1.7+, Google Cloud CLI z komponentem `cloud-run-proxy`, dostępu do tworzenia i usuwania projektów oraz możliwości powiązania projektu z wybranym kontem rozliczeniowym. Skrypt korzysta z osobnego profilu CLI w `.local/gcloud`. Wykrywa też instalację w `.local/google-cloud-sdk`. Do budowania obrazu w chmurze służy Cloud Build. Jeśli brakuje komponentu proxy, zainstaluj go poleceniem `gcloud components install cloud-run-proxy` w swojej instalacji CLI.
-
-1. Skopiuj `.env.example` do `.env` przy pierwszym uruchomieniu. Podaj własny adres, identyfikator konta rozliczeniowego i opcjonalnie numer organizacji. Sprawdź saldo i termin ważności w **Płatności → Środki**.
-2. Uruchom `make login` i wybierz to samo konto w przeglądarce. `make plan` pokaże pierwszy etap zmian.
-3. Uruchom `make up`. Terraform przygotuje projekt z API i repozytorium obrazów. Cloud Build zbuduje obraz, po czym Terraform wdroży dwie usługi Cloud Run, subskrypcję i harmonogram.
-4. Uruchom `make cloud-test`. Skrypt sprawdza blokadę dostępu anonimowego, wywołuje zadanie Cloud Scheduler i sprawdza odczyt danych z Firestore i BigQuery.
-5. Uruchom `make proxy` i otwórz [prywatny panel](http://127.0.0.1:8081/). Po pokazie zatrzymaj proxy przez Ctrl+C.
-6. **Uruchom `make down`.** Polecenie automatycznie zatwierdza usunięcie projektu wraz z danymi. Operacja może potrwać kilka minut, ponieważ Firestore usuwa ustawienia TTL asynchronicznie. Po zakończeniu `terraform -chdir=infra state list` powinno zwrócić pustą listę.
-
-`make up` i `make down` wykonują zmiany bez dodatkowego pytania. Zachowaj lokalny stan w `infra/terraform.tfstate` i plik `.env` do końca usuwania. Jeśli budowanie lub wdrożenie się nie powiedzie, nadal wykonaj `make down` albo popraw błąd i ponów `make up` z tego samego katalogu. Zatrzymanie proxy pozostawia aktywny harmonogram. Nie umieszczaj w tym projekcie innych zasobów.
-
-### Usługi i koszty
-
-| Usługa | Zastosowanie i ograniczenie |
+| Feature | How to use it |
 | --- | --- |
-| Cloud Run | API z frontendem oraz proces analizy. Obie usługi wymagają IAM, każda ma 0–1 instancji, 1 CPU i 512 MiB pamięci. |
-| Cloud Scheduler | Jeden import co 15 minut, uwierzytelniony przez OIDC. |
-| Pub/Sub | Partie do 25 publikacji. Ponowienia po błędzie, retencja wiadomości przez godzinę. |
-| Firestore | Dokumenty z datą wygaśnięcia po 7 dniach. TTL działa asynchronicznie. |
-| BigQuery | Zliczanie unikalnych identyfikatorów. Partycje dzienne wygasają po 8 dniach. Limit 20 MiB na zapytanie. |
-| Cloud Build i Artifact Registry | Budowanie obrazu do 10 minut. Reguła czyszczenia starszych obrazów zachowuje dwa najnowsze. |
-| Cloud Storage | Prywatny bufor kodu dla Cloud Build. Obiekty wygasają po dniu, a usunięcie koszyka usuwa też zawartość. |
+| Overview (*Przegląd*) | Switch between 6 hours, 24 hours and 7 days. Select a series to hide it. Hover over the chart or focus it and use the arrow keys to inspect an interval. |
+| Topic ranking (*Popularne tematy*) | Switch from publication count (*Publikacje*) to change (*Zmiana*). In a 24-hour window, +8 means the latest 12 hours had eight more articles than the previous 12. Select a topic to open its articles. |
+| News (*Wiadomości*) | Search and filter by publisher, topic or sentiment. Open a headline to compare related stories or visit the original article. |
+| Watchlist (*Obserwowane*) and bookmarks (*Zapisane*) | Track keywords and save articles. The browser stores these preferences in localStorage for each origin. |
+| Source report (*Raport źródeł*) | Compare article counts by publisher over seven days. The report uses SQLite locally and BigQuery on Google Cloud. |
 
-Ograniczenia zmniejszają koszty. Nie gwarantują maksymalnej kwoty rachunku. Rozliczenia mogą być widoczne z opóźnieniem. Przy pracy na kredycie studenckim uruchamiaj chmurę na czas testu i prezentacji. Dokumentacja Google obejmuje [cennik Cloud Run](https://cloud.google.com/run/pricing), [Cloud Build](https://cloud.google.com/build/pricing), [BigQuery](https://cloud.google.com/bigquery/pricing) i [zakres obsługiwanych limitów wydatków](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
+Each import retrieves up to 25 articles per feed. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words, and sentiment uses a dictionary of Polish terms. Both are estimates.
 
-## Testowanie
+## Deploy to Google Cloud
+
+Terraform creates a dedicated project with a random suffix. You need Terraform 1.7 or later, the Google Cloud CLI, permission to create and delete projects, and permission to link a project to the selected billing account. Install the proxy component with `gcloud components install cloud-run-proxy` if needed.
+
+The deployment script uses a separate CLI profile in `.local/gcloud`. It also detects a CLI installation in `.local/google-cloud-sdk`. Cloud Build builds the container image remotely.
+
+**Both `make up` and `make down` apply changes without another confirmation.** Keep `.env` and `infra/terraform.tfstate` on the same machine until cleanup finishes. Reserve this project for News Radar. Teardown deletes the entire project and its data.
+
+1. Copy `.env.example` to `.env` on first use. Enter your Google account email, billing account ID and optional organization ID. Check the balance and expiration date under **Billing → Credits**.
+2. Run `make login` and choose the matching Google account in the browser. Run `make plan` to preview the first stage.
+3. Run `make up`. Terraform creates the project, enables APIs and provisions the image registry. After Cloud Build publishes the image, Terraform deploys two Cloud Run services, a Pub/Sub subscription and a scheduled job.
+4. Run `make cloud-test`. The test checks that anonymous requests are denied, invokes the actual Cloud Scheduler job and compares results from Firestore and BigQuery.
+5. Run `make proxy` and open the [private dashboard](http://127.0.0.1:8081/). Press Ctrl+C to stop the proxy. The import schedule remains active.
+6. **Run `make down` after the demo.** Firestore may take several minutes to remove the time-to-live policy. When teardown finishes, `terraform -chdir=infra state list` should return no resources.
+
+If a build or deployment fails, run `make down` to remove partial resources or fix the problem and retry `make up` from the same directory.
+
+### Services and cost controls
+
+| Service | Role and limits |
+| --- | --- |
+| Cloud Run | Hosts the API with the web client and a separate analysis worker. Both require IAM authentication. Each service runs with 0–1 instances, 1 CPU and 512 MiB of memory. |
+| Cloud Scheduler | Triggers one import every 15 minutes using OIDC. |
+| Pub/Sub | Delivers batches of up to 25 articles. Retries failed deliveries and retains messages for one hour. |
+| Firestore | Stores articles with an expiration time seven days after publication. TTL deletion runs asynchronously. |
+| BigQuery | Counts distinct article IDs. Daily partitions expire after eight days. Each report limits billable bytes to 20 MiB. |
+| Cloud Build and Artifact Registry | Builds have a 10-minute timeout. Registry cleanup keeps the two newest images and removes older versions after a day. |
+| Cloud Storage | Stages source archives in a private bucket. Objects expire after a day. Terraform deletes remaining objects with the bucket. |
+
+These settings reduce usage. They do not enforce a project-wide spending cap. Billing data can arrive late. To conserve student credits, deploy only for tests and presentations. Check Google's pricing for [Cloud Run](https://cloud.google.com/run/pricing), [Cloud Build](https://cloud.google.com/build/pricing) and [BigQuery](https://cloud.google.com/bigquery/pricing), and review [which services support spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
+
+## Tests and documentation
 
 ```bash
-make test
 make check
 terraform -chdir=infra init
 terraform -chdir=infra validate
 terraform -chdir=infra test
 ```
 
-`make check` wykonuje testy Pythona, kompilację TypeScript i testy Playwright w lokalnym Google Chrome. Testy Terraform korzystają z atrap dostawców. Żadne z tych poleceń nie wdraża zasobów. Interaktywna [dokumentacja API](http://127.0.0.1:8080/docs) działa po uruchomieniu lokalnego serwera.
+`make check` runs the Python tests, builds the TypeScript frontend and runs Playwright in a local installation of Google Chrome. Use `make test` for Python tests alone. Terraform tests use mock providers. These checks do not deploy resources.
+
+The [interactive API reference](http://127.0.0.1:8080/docs) is available while the local server is running. For an offline presentation, open [the six architecture diagrams](docs/diagramy.html) from your local checkout. Use the left and right arrow keys to switch views and **Zoom in** to inspect details.

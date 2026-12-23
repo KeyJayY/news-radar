@@ -1,28 +1,28 @@
-# Weryfikacja News Radar
+# News Radar test report
 
-Test z 23 grudnia 2026 r. obejmował uruchomienie lokalne, wdrożenie w regionie europe-west1 oraz ponowną publikację w tym samym projekcie. Wyniki liczbowe dotyczą tej sesji. Zawartość RSS zmienia się w czasie.
+On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud in `europe-west1`, published a second revision in the same project and removed the environment. The article counts below describe that session. Live feeds change over time.
 
-## Testy powtarzalne
+## Test coverage
 
-| Polecenie | Wynik | Zakres |
+| Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 38/38 | Parser, klasyfikacja, SQLite, tryb demo, API, błędy źródeł, kontrakt Pub/Sub, atrapy Firestore i BigQuery |
-| `make e2e` | 6/6 | Przeglądarka w widoku telefonu i komputera, wykres, dynamika, raport źródeł, czytnik, filtry, zapisane artykuły i obserwowane frazy |
-| `terraform -chdir=infra validate` | poprawny | Składnia i schematy rzeczywistych dostawców |
-| `terraform -chdir=infra test` | 2/2 | Przygotowanie projektu i plan usług na atrapach dostawców |
-| `make cloud-test` | zaliczony | Kontrola anonimowego dostępu, odczyt z tożsamością operatora, import z harmonogramu i porównanie wyniku w dwóch bazach |
+| `make test` | 38/38 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 6/6 passed | Desktop and mobile Chrome layouts, chart interactions, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
+| `terraform -chdir=infra test` | 2/2 passed | Project setup and service deployment using mock providers |
+| `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
-Lokalny kontener Linux AMD64 z limitem jednego CPU i 512 MiB pamięci pobrał 163 artykuły z ośmiu kanałów. Liczba wpisów w SQLite zgadzała się z sumą pozycji raportu. Oddzielny zestaw demo zawierał 720 wpisów.
+The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
 
-## Przebieg w GCP
+## Google Cloud results
 
-1. Terraform utworzył 42 zasoby w stanie, łącznie z identyfikatorem losowym, włączeniem API i uprawnieniami. Przy pierwszym tworzeniu Artifact Registry ponowienie po błędzie uprawnień powiodło się bez rozszerzania ról. Skrypt zawiera teraz jedną dodatkową próbę przy tym błędzie.
-2. Pierwsze budowanie w Cloud Build trwało 52 s, drugie 49 s. Druga publikacja zaktualizowała obie usługi Cloud Run bez tworzenia nowego projektu.
-3. Anonimowy odczyt panelu i listy wiadomości zwracał HTTP 403. Zalogowany operator otrzymywał HTTP 200. W Chrome sprawdzono widok Live, szczegóły wpisu i raport z BigQuery przez lokalny serwer proxy.
-4. Cloud Scheduler wywołał kolektor. Pierwszy import dostarczył pięć partii przez Pub/Sub. Proces analizy potwierdził każdą odpowiedzią HTTP 200. Po pierwszych zapisach Firestore zawierało już 88 dokumentów, podczas gdy raport był jeszcze pusty. Test poczekał na zgodność obu wyników.
-5. Pierwszy import dał 113 unikalnych artykułów w Firestore i 113 w BigQuery. Ponowne wywołanie harmonogramu potwierdziło te same liczby. Spośród ośmiu kanałów z chmury odpowiedziało prawidłowo sześć. Bankier i TVN24 zwracały błędy HTTP. Aplikacja pokazała komunikat i kontynuowała import z pozostałych portali.
+1. Terraform tracked 42 resources, including the random project suffix, API activations and IAM grants. The first Artifact Registry creation attempt returned a permission error. A retry succeeded with the same permissions. The deployment script now retries this specific error once.
+2. Cloud Build completed the first build in 52 seconds and the second in 49 seconds. The second deployment updated both Cloud Run services in the existing project.
+3. Anonymous requests for the dashboard and article list returned HTTP 403. The authenticated operator received HTTP 200. We checked the live dashboard, article details and BigQuery report in Chrome through the local proxy.
+4. Cloud Scheduler invoked the collector. Pub/Sub delivered five batches during the first import. The worker acknowledged each with HTTP 200. Firestore already held 88 documents while the first BigQuery report was still empty. The test waited for the two results to agree.
+5. The first import yielded 113 unique articles in Firestore and 113 in BigQuery. A second scheduled import produced the same counts. Six of eight feeds responded successfully from Cloud Run. Bankier and TVN24 returned HTTP errors. The dashboard identified both unavailable feeds and displayed results from the other six.
 
-| Źródło | Liczba artykułów w raporcie |
+| Publisher | Articles in the report |
 | --- | ---: |
 | Interia | 25 |
 | Polsat News | 25 |
@@ -30,15 +30,15 @@ Lokalny kontener Linux AMD64 z limitem jednego CPU i 512 MiB pamięci pobrał 16
 | Spider's Web | 25 |
 | Nauka w Polsce | 9 |
 | Niebezpiecznik | 4 |
-| **Razem** | **113** |
+| **Total** | **113** |
 
-## Wyłączenie środowiska
+## Teardown
 
-Po teście `make down` zwróciło `Destroy complete! Resources: 42 destroyed.` Polecenie `terraform -chdir=infra state list` nie zwróciło żadnych zasobów. Google Cloud potwierdziło stan projektu `DELETE_REQUESTED` oraz `billingEnabled=false`. Samo usuwanie ustawień TTL w Firestore trwało 5 minut i 53 sekundy. Warto uwzględnić ten czas w planie pokazu.
+After the test, `make down` returned `Destroy complete! Resources: 42 destroyed.` The command `terraform -chdir=infra state list` returned an empty list. Google Cloud reported project state `DELETE_REQUESTED` and `billingEnabled=false`. Removing the Firestore TTL policy alone took 5 minutes and 53 seconds. Allow time for this step after the presentation.
 
-## Odtwarzanie diagramów
+## Rebuild the offline diagrams
 
-[Plik do wyświetlenia offline](diagramy.html) powstaje na podstawie sześciu bloków Mermaid z [opisu architektury](architektura.md). Po zmianie diagramów uruchom poniższe polecenia z katalogu projektu. Wymagają zależności frontendowych i lokalnej instalacji Chrome.
+The [offline viewer](diagramy.html) uses the six Mermaid blocks in the [architecture guide](architektura.md). After editing a diagram, run the commands below from the repository root. The generator needs the frontend dependencies and a local installation of Chrome.
 
 ```bash
 npm install --prefix .local mermaid@11

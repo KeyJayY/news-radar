@@ -1,18 +1,20 @@
-# News Radar — architektura systemu
+# News Radar architecture
 
-News Radar zbiera artykuły z polskich kanałów RSS i Atom. Pokazuje, o czym piszą media i jak zmienia się liczba publikacji w czasie. Na przykład po ogłoszeniu decyzji o stopach procentowych czytelnik może odszukać artykuły o kredytach i porównać nagłówki kilku redakcji.
+News Radar collects articles from Polish RSS and Atom feeds. Readers can track how coverage changes over time and compare how publishers describe the same event. After an interest rate announcement, for example, a reader can search for loans and compare headlines across outlets.
 
-| Pytanie | Widok |
+| Question | View |
 | --- | --- |
-| Kto korzysta z aplikacji i kto dostarcza dane? | [C1 · Kontekst](#c1) |
-| Które części systemu komunikują się przez sieć? | [C2 · Kontenery](#c2) |
-| Co robi API, a co proces analizy? | [C3 · Komponenty](#c3) |
-| Jak kod zapisuje i odczytuje wyniki? | [C4 · Kod](#c4) |
-| Kiedy artykuł pojawi się na ekranie? | [Przebieg importu](#import) |
-| Jak uruchamiamy aplikację na GCP? | [Wdrożenie](#wdrozenie) |
+| Who uses News Radar and who supplies the articles? | [C1 · System context](#c1) |
+| Which applications and data stores communicate over the network? | [C2 · Containers](#c2) |
+| How do the API and worker divide the work? | [C3 · Components](#c3) |
+| How does the code read and write data? | [C4 · Code](#c4) |
+| When does an imported article appear on the dashboard? | [RSS import sequence](#import) |
+| How does the system run on Google Cloud? | [GCP deployment](#deployment) |
+
+Open the [offline viewer](diagramy.html) to present all six views without an internet connection.
 
 <a id="c1"></a>
-## C1 · Kontekst systemu
+## C1 · System context
 
 ```mermaid
 flowchart LR
@@ -28,12 +30,12 @@ flowchart LR
     class media external
 ```
 
-W czasie prezentacji obie role może pełnić ta sama osoba. W trybie demonstracyjnym aplikacja pokazuje fikcyjne wiadomości. W tym trybie nagłówek nie prowadzi do prawdziwego artykułu.
+During a classroom demo, one person can act as both the reader and the operator. Demo mode displays fictional articles without links to external publishers.
 
 <a id="c2"></a>
-## C2 · Kontenery
+## C2 · Containers
 
-W modelu C4 kontener oznacza aplikację lub magazyn danych. Klient React działa w przeglądarce, choć jego pliki dostarcza ten sam serwer, który obsługuje API.
+In the C4 model, a container represents an application or a data store. The React client runs in the browser. The FastAPI service delivers the client files and handles API requests.
 
 ```mermaid
 flowchart TB
@@ -62,14 +64,14 @@ flowchart TB
     api -->|"HTTPS · RSS or Atom"| feeds
 ```
 
-### Dwa widoki tych samych publikacji
+### Why the dashboard and report can differ
 
-- **Panel** korzysta z maksymalnie 1500 najnowszych artykułów z ostatnich siedmiu dni. Wykresy przeliczają się po zmianie zakresu czasowego. Wyszukiwanie i filtry dotyczą listy publikacji.
-- **Raport źródeł** obejmuje cały tydzień i liczy unikalne identyfikatory artykułów każdego wydawcy. BigQuery otrzymuje jedynie identyfikator, źródło i czas publikacji. Pojedyncze zapytanie ma limit rozliczanych danych 20 MiB.
-- **Różnice** mogą wynikać z limitu listy, filtrów użytkownika lub opóźnienia między zapisami do obu baz. Dla 2000 unikalnych artykułów tygodniowo raport uwzględni wszystkie 2000, a wykresy w panelu najwyżej 1500.
+- **Dashboard.** The charts use up to 1,500 of the most recent articles published in the past seven days. Changing the time window recalculates the charts. Search and filters apply to the article list.
+- **Source report.** BigQuery counts distinct article IDs for each publisher over a full week. It receives only the ID, publisher and publication timestamp. Each query limits billable bytes to 20 MiB.
+- **Example.** If the system collects 2,000 unique articles in a week, the report can count all 2,000 while the charts include at most 1,500. Filters and the delay between writes to the two stores can also affect the counts.
 
 <a id="c3"></a>
-## C3 · Komponenty backendu
+## C3 · Backend components
 
 ```mermaid
 flowchart TB
@@ -109,16 +111,16 @@ flowchart TB
     sink -->|"Writes events"| bq
 ```
 
-[Obsługa żądań](../api/main.py) koordynuje pracę komponentów. [Czytnik i analizator](../api/analysis.py) oczyszczają tytuł i opis z HTML, usuwają parametry śledzące z adresu i przypisują kategorię. Trafienie słowa w tytule daje więcej punktów niż w opisie. Przy braku dopasowań artykuł trafia do kategorii „Kraj”.
+The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign a topic. A keyword in a headline carries more weight than the same keyword in a summary. Articles with no matching keywords fall into the domestic news category (*Kraj*).
 
-Kolektor pobiera kanały równolegle. Pomija niedostępne źródła i zgłasza ich nazwy w odpowiedzi. Jeśli wszystkie zawiodą, API zwraca HTTP 503. Blokada procesu chroni przed równoczesnymi importami na jednej instancji, a minimalny odstęp między próbami wynosi minutę.
+The collector fetches feeds concurrently and reports unavailable sources by name. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
 
-Sentyment to znak różnicy liczby dopasowań pozytywnych i negatywnych. Wynik może wynosić −1, 0 lub 1. Algorytm nie rozpoznaje ironii i negacji. Na przykład w zdaniu „Nie doszło do awarii” słowo „awarii” może obniżyć ocenę.
+The sentiment score is the sign of the difference between positive and negative keyword counts. The result is −1, 0 or 1. The rules can miss irony and negation. For example, the Polish sentence *Nie doszło do awarii* means “There was no outage.” The word *awarii* can still lower the score.
 
 <a id="c4"></a>
-## C4 · Kod warstwy danych
+## C4 · Storage code
 
-Poniższy diagram pokazuje publiczne operacje w [api/store.py](../api/store.py) oraz ich zależności. Funkcja `open_store()` wybiera implementację na podstawie zmiennej `RADAR_PROJECT`. Oba adaptery obsługują ten sam zestaw operacji API dzięki zgodnym nazwom i sygnaturom metod.
+The diagram shows the public operations in [api/store.py](../api/store.py) and their dependencies. The `open_store()` factory selects `CloudStore` when `RADAR_PROJECT` is set and `LocalStore` otherwise. Both adapters expose the same methods to the API. Only the cloud worker calls `persist()`.
 
 ```mermaid
 classDiagram
@@ -165,15 +167,15 @@ classDiagram
     CloudStore --> BigQuery : report and persist
 ```
 
-| Operacja | Lokalnie | GCP |
+| Operation | Local environment | Google Cloud |
 | --- | --- | --- |
-| `submit(items)` | Analizuje wpisy i zwraca liczbę nowych wierszy SQLite. | Publikuje partie i zwraca liczbę przekazanych wpisów. |
-| `persist(items)` | Analiza i zapis odbywają się wewnątrz `submit`. | Odbiorca Pub/Sub analizuje partię i zapisuje wyniki. |
-| `recent()` | Czyta tabelę `article`. | Czyta kolekcję `articles`. |
-| `report()` | Zlicza artykuły w SQLite według źródła. | Uruchamia zapytanie z `COUNT(DISTINCT article_id)`. |
+| `submit(items)` | Analyzes entries and returns the number of new SQLite rows. | Publishes batches and returns the number of entries sent. |
+| `persist(items)` | The local adapter handles analysis and storage inside `submit`. | The Pub/Sub handler passes the batch to the worker for analysis and storage. |
+| `recent()` | Reads the `article` table. | Reads the `articles` collection. |
+| `report()` | Counts articles by publisher in SQLite. | Runs a query using `COUNT(DISTINCT article_id)`. |
 
 <a id="import"></a>
-## Widok dynamiczny · Przebieg importu
+## RSS import sequence
 
 ```mermaid
 sequenceDiagram
@@ -214,12 +216,13 @@ sequenceDiagram
     A-->>U: Analysis results as JSON
 ```
 
-**Kiedy widać wynik?** Przyjęcie partii przez Pub/Sub kończy etap publikacji. Artykuł będzie widoczny po zapisie do Firestore i odświeżeniu panelu. Obie operacje mogą się zakończyć jeszcze przed odpowiedzią kolektora albo później.
+**When does an article become visible?** Pub/Sub acknowledges a batch once it accepts the messages. The article appears after the worker writes it to Firestore and the dashboard refreshes. Those steps can finish before or after the collector responds to the scheduler.
 
-**Co w razie powtórki?** Dokument Firestore otrzymuje identyfikator wyliczony z oczyszczonego URL. Ponowienie zapisu aktualizuje ten sam dokument. BigQuery może przechowywać wiele wierszy dla tego samego zdarzenia, dlatego raport zlicza osobne identyfikatory. Różne adresy prowadzące do relacji o tym samym wydarzeniu pozostają osobnymi publikacjami.
+**What happens on redelivery?** The worker derives the Firestore document ID from the normalized URL. Retrying the write updates the same document. BigQuery can store multiple rows for a single article, so the report counts distinct IDs. Different URLs covering the same event remain separate articles.
 
 <a id="wdrozenie"></a>
-## Widok wdrożenia · Tymczasowy projekt GCP
+<a id="deployment"></a>
+## GCP deployment
 
 ```mermaid
 flowchart TB
@@ -261,9 +264,9 @@ flowchart TB
     proxy -->|"HTTPS with operator credentials"| api
 ```
 
-- **Lokalnie** polecenie `make dev` uruchamia aplikację z SQLite. Generator z [api/demo.py](../api/demo.py) przygotowuje przykładowe dane w pamięci, oddzielnie od zaimportowanych wiadomości.
-- **W chmurze** każda usługa Cloud Run może zejść do zera instancji. Harmonogram nadal wywołuje API co 15 minut. Dostęp do panelu przez `make proxy` wymaga konta z uprawnieniami do wywołania usługi.
-- **Retencja** wynosi siedem dni dla artykułów w Firestore i osiem dni dla partycji w BigQuery. Filtr czasu publikacji ogranicza wyniki do tygodnia, nawet jeśli usunięcie dokumentu przez TTL jeszcze się nie zakończyło.
-- **Po pokazie** `make down` usuwa środowisko wraz z danymi w chmurze. Stan Terraform jest konieczny do prawidłowego usunięcia zasobów. Przeglądarka zachowuje lokalne ustawienia dla danego adresu aplikacji.
+- **Local development.** `make dev` starts the application with SQLite. The [demo generator](../api/demo.py) creates synthetic data in memory and keeps it separate from imported news.
+- **Cloud access.** Each Cloud Run service can scale to zero. Cloud Scheduler still invokes the API every 15 minutes. Access through `make proxy` requires permission to invoke the API service.
+- **Retention.** Firestore documents expire seven days after publication. BigQuery partitions expire after eight days. Queries filter by publication time so results cover only the past week, even while TTL deletion is pending.
+- **Cleanup.** `make down` deletes the cloud environment and its data. Keep the local Terraform state until deletion finishes. The browser retains local preferences for each application origin.
 
-Konfiguracja infrastruktury znajduje się w katalogu [infra](../infra/). Testy [analizy](../tests/test_analysis.py), [adapterów danych](../tests/test_store.py) i [trybu demo](../tests/test_demo.py) działają bez połączenia z Google Cloud.
+See the [Terraform configuration](../infra/) and the offline tests for [analysis](../tests/test_analysis.py), [storage adapters](../tests/test_store.py) and [demo data](../tests/test_demo.py).
