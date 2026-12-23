@@ -100,9 +100,12 @@ def test_worker_uses_stable_keys_expiration_and_minimal_analytics_rows(cloud):
     collection = client.collection.return_value
     collection.document.assert_called_with(record["id"])
     batch = client.batch.return_value
-    batch.set.assert_called_once_with(collection.document.return_value, {
+    batch.set.assert_any_call(collection.document.return_value, {
         **record, "expires": datetime.fromtimestamp(record["ts"] + store.WEEK, timezone.utc),
     })
+    from google.cloud.firestore import SERVER_TIMESTAMP
+    client.document.assert_called_with("metadata/news")
+    batch.set.assert_any_call(client.document.return_value, {"updated": SERVER_TIMESTAMP})
     batch.commit.assert_called_once_with()
     request = db.http.post.call_args
     assert request.args[0].endswith("/projects/news-test/datasets/radar/tables/events/insertAll")
@@ -165,3 +168,64 @@ def test_incomplete_report_is_not_returned_as_empty_success(cloud):
     db.http.post.return_value.json.return_value = {"jobComplete": False}
     with pytest.raises(TimeoutError):
         db.report()
+
+
+def test_known_urls_empty_input_performs_no_firestore_reads(cloud):
+    db, client = cloud
+    assert db.known_urls([]) == set()
+    client.get_all.assert_not_called()
+    client.collection.assert_not_called()
+
+
+def test_known_urls_checks_only_unique_candidates_and_handles_unordered_expiry(cloud):
+    db, client = cloud
+    urls = [article(i)["url"] for i in range(4)]
+    keys = [store.analyze(article(i))["id"] for i in range(4)]
+    client.collection.return_value.document.side_effect = lambda key: f"articles/{key}"
+    client.get_all.return_value = [
+        Mock(id=keys[2], exists=True, to_dict=lambda: {"ts": NOW - 1}),
+        Mock(id=keys[0], exists=True, to_dict=lambda: {"ts": NOW - store.WEEK - 10}),
+        Mock(id=keys[1], exists=False),
+        None,
+    ]
+    assert db.known_urls([*urls, urls[2]]) == {urls[2]}
+    client.get_all.assert_called_once_with([f"articles/{key}" for key in keys], field_paths=["ts"])
+    client.collection.return_value.where.assert_not_called()
+
+
+def test_dashboard_rechecks_expiry_and_refreshes_when_worker_commits_during_query(cloud, monkeypatch):
+    db, client = cloud
+    doc = client.document.return_value
+    doc.get.return_value.update_time = 1
+    stream = client.collection.return_value.where.return_value.order_by.return_value.limit.return_value.stream
+    old = article(store.WEEK - 1)
+    first, second = article(10), article(20)
+
+    def simulate_commit():
+        # A late worker appends an older publication while the API reads the previous version.
+        doc.get.return_value.update_time = 2
+        return [Mock(to_dict=lambda: first), Mock(to_dict=lambda: old)]
+
+    def snapshots():
+        if stream.call_count == 1:
+            return simulate_commit()
+        return [Mock(to_dict=lambda row=row: row) for row in (first, second, old)]
+
+    stream.side_effect = snapshots
+    assert db.recent() == [first, old]
+    assert db.recent() == [first, second, old]
+    monkeypatch.setattr(store.time, "time", lambda: NOW + 2)
+    assert db.recent() == [first, second]
+    assert stream.call_count == 2 and doc.get.call_count == 3
+    monkeypatch.setattr(store.time, "time", lambda: NOW + 901)
+    assert db.recent() == [first, second]
+    assert stream.call_count == 3
+
+
+def test_no_version_does_not_cache_unversioned_data(cloud):
+    db, client = cloud
+    client.document.return_value.get.return_value.update_time = None
+    stream = client.collection.return_value.where.return_value.order_by.return_value.limit.return_value.stream
+    stream.side_effect = [[], [Mock(to_dict=article)]]
+    assert db.recent() == []
+    assert db.recent() == [article()]

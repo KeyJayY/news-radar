@@ -1,5 +1,6 @@
 """News Radar HTTP services. Cloud Run IAM authorizes both services before FastAPI."""
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -12,8 +13,9 @@ from collections import Counter
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
 from .analysis import FEEDS, canonical, feed_error_detail, fetch
@@ -55,8 +57,8 @@ class Collector:
             if not rows:
                 raise HTTPException(503, "Kanały RSS są niedostępne. Spróbuj ponownie później.")
             if isinstance(self.store, CloudStore):
-                for known in self.store.recent():
-                    rows.pop(known["url"], None)
+                for url in self.store.known_urls(rows):
+                    rows.pop(url, None)
             count = self.store.submit(list(rows.values())) if rows else 0
             return {"added": count, "queued": isinstance(self.store, CloudStore), "errors": sorted(failed),
                     "errorDetails": failed}
@@ -123,6 +125,8 @@ def create_app(store=None, role=None):
     if role != "api":
         raise RuntimeError("Unknown ROLE")
 
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=4)
+
     @app.post("/api/collect")
     def collect(request: Request):
         # Local requests must not be triggerable by a form on an unrelated website.
@@ -139,13 +143,25 @@ def create_app(store=None, role=None):
             })
 
     @app.get("/api/news")
-    def news(demo: bool = False):
+    def news(request: Request, demo: bool = False):
         articles = demo_data() if demo else store.recent()
         details = {} if demo else collector.error_details
-        return {"articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
-                "updated": (int(time.time()) if demo else collector.last) or
-                           (articles[0]["ts"] if articles else 0),
-                "errors": sorted(details), "errorDetails": details}
+        payload = {
+            "articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
+            "updated": (int(time.time()) if demo else collector.last) or
+                       (articles[0]["ts"] if articles else 0),
+            "errors": sorted(details), "errorDetails": details,
+        }
+        if not cloud or demo:
+            return payload
+        # Include diagnostics and expiration-driven changes in the browser's validator.
+        response = JSONResponse(content=payload)
+        tag = 'W/"' + hashlib.sha256(response.body).hexdigest() + '"'
+        headers = {"Cache-Control": "private, no-cache", "ETag": tag}
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers={**headers, "Vary": "Accept-Encoding"})
+        response.headers.update(headers)
+        return response
 
     @app.get("/api/report")
     def report(demo: bool = False):

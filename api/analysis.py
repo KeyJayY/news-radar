@@ -50,6 +50,10 @@ def canonical(url):
         return ""
 
 
+def article_id(key):
+    return hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
 def analyze(item):
     title = item["title"]
     text = (title + " " + item["summary"]).lower()
@@ -58,7 +62,7 @@ def analyze(item):
     topic = max(scores, key=scores.get)
     tone = len(re.findall(POSITIVE, text)) - len(re.findall(NEGATIVE, text))
     key = item["url"] or title
-    return dict(item, id=hashlib.sha256(key.encode()).hexdigest()[:24],
+    return dict(item, id=article_id(key),
                 topic=topic if scores[topic] else "Kraj",
                 sentiment=(tone > 0) - (tone < 0))
 

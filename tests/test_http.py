@@ -2,6 +2,7 @@ import base64
 import json
 import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 from fastapi.testclient import TestClient
@@ -53,7 +54,7 @@ def test_all_sources_down(tmp_path, monkeypatch):
 def test_push_roundtrip(monkeypatch):
     db = CloudStore("test")
     messages, saved = [], []
-    monkeypatch.setattr(db, "recent", lambda: [])
+    monkeypatch.setattr(db, "known_urls", lambda urls: set())
     monkeypatch.setattr(db, "post", lambda _, obj: messages.extend(obj["messages"]))
     monkeypatch.setattr(db, "persist", saved.extend)
     monkeypatch.setattr(main, "fetch", lambda _: [ROW])
@@ -93,3 +94,33 @@ def test_feed_diagnostics_expose_only_safe_categories_and_clear_on_recovery(tmp_
     monkeypatch.setattr(main, "time", SimpleNamespace(time=lambda: now + 61))
     for result in (api.post("/api/collect").json(), api.get("/api/news").json()):
         assert result["errors"] == [] and result["errorDetails"] == {}
+
+
+def test_cloud_collector_filters_candidates_without_loading_dashboard(monkeypatch):
+    db = CloudStore("test")
+    monkeypatch.setattr(main, "fetch", lambda _: [ROW])
+    monkeypatch.setattr(db, "known_urls", lambda urls: set(urls))
+    monkeypatch.setattr(db, "recent", Mock(side_effect=AssertionError("unexpected scan")))
+    api = TestClient(main.create_app(db))
+    response = api.post("/api/collect")
+    assert response.status_code == 200 and response.json()["added"] == 0
+
+
+def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(monkeypatch):
+    db = CloudStore("test")
+    rows = [dict(ROW, summary="x" * 2000)]
+    monkeypatch.setattr(db, "recent", lambda: rows)
+    api = TestClient(main.create_app(db))
+    original = api.get("/api/news", headers={"Accept-Encoding": "gzip"})
+    assert original.headers["content-encoding"] == "gzip"
+    assert original.headers["vary"] == "Accept-Encoding"
+    assert original.headers["cache-control"] == "private, no-cache"
+    assert original.json()["articles"] == rows
+    condition = {"If-None-Match": original.headers["etag"]}
+    unchanged = api.get("/api/news", headers=condition)
+    assert unchanged.status_code == 304 and unchanged.content == b""
+    rows.append(dict(ROW, ts=ROW["ts"] - 30))
+    updated = api.get("/api/news", headers=condition)
+    assert updated.status_code == 200 and updated.json()["articles"] == rows
+    assert updated.headers["etag"] != original.headers["etag"]
+    assert api.get("/api/news?demo=true", headers=condition).status_code == 200

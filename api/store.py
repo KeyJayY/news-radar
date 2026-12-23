@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import sqlite3
+import threading
 import time
 from collections import Counter
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ from datetime import datetime, timezone
 from functools import cached_property
 from pathlib import Path
 
-from .analysis import analyze
+from .analysis import analyze, article_id
 
 WEEK = 7 * 86400
 LIMIT = 1500
@@ -56,6 +57,10 @@ class LocalStore:
 class CloudStore:
     def __init__(self, project):
         self.project = project
+        self._snapshot_lock = threading.Lock()
+        self._version = None
+        self._snapshot = []
+        self._cached_at = 0
 
     @cached_property
     def db(self):
@@ -78,11 +83,33 @@ class CloudStore:
         response.raise_for_status()
         return response.json()
 
+    def known_urls(self, urls):
+        """Check only the feed candidates, including those outside the dashboard limit."""
+        candidates = {article_id(url): url for url in urls}
+        if not candidates:
+            return set()
+        refs = [self.articles.document(key) for key in candidates]
+        cutoff = int(time.time()) - WEEK
+        # BatchGet may return missing documents and does not guarantee request order.
+        return {candidates[doc.id] for doc in self.db.get_all(refs, field_paths=["ts"])
+                if doc is not None and doc.exists and doc.to_dict().get("ts", 0) >= cutoff}
+
     def recent(self):
         from google.cloud.firestore_v1.base_query import FieldFilter
-        query = self.articles.where(filter=FieldFilter("ts", ">=", int(time.time()) - WEEK))
-        return [{k: v for k, v in doc.to_dict().items() if k != "expires"}
-                for doc in query.order_by("ts", direction="DESCENDING").limit(LIMIT).stream()]
+        with self._snapshot_lock:
+            # Read the marker first. A worker committing during the query invalidates
+            # this snapshot on the next poll, even if its articles have older dates.
+            version = self.db.document("metadata/news").get().update_time
+            now = int(time.time())
+            cutoff = now - WEEK
+            if version is None or version != self._version or now - self._cached_at >= 900:
+                query = self.articles.where(filter=FieldFilter("ts", ">=", cutoff))
+                docs = query.order_by("ts", direction="DESCENDING").limit(LIMIT).stream()
+                self._snapshot = [{k: v for k, v in doc.to_dict().items() if k != "expires"}
+                                  for doc in docs]
+                self._version = version
+                self._cached_at = now
+            return [r for r in self._snapshot if r["ts"] >= cutoff]
 
     def submit(self, items):
         messages = [{"data": base64.b64encode(json.dumps(items[i:i+25]).encode()).decode()}
@@ -92,6 +119,7 @@ class CloudStore:
         return len(items)
 
     def persist(self, items):
+        from google.cloud.firestore import SERVER_TIMESTAMP
         # Pub/Sub is at-least-once. Stable document IDs and COUNT DISTINCT keep retries idempotent.
         batch = self.db.batch()
         rows = []
@@ -101,6 +129,8 @@ class CloudStore:
                 **r, "expires": datetime.fromtimestamp(r["ts"] + WEEK, timezone.utc)})
             rows.append({"insertId": r["id"], "json": {
                 "article_id": r["id"], "source": r["source"], "ts": r["ts"]}})
+        # No reader can observe a new cache version without the corresponding writes.
+        batch.set(self.db.document("metadata/news"), {"updated": SERVER_TIMESTAMP})
         batch.commit()
         data = self.post(f"https://bigquery.googleapis.com/bigquery/v2/projects/{self.project}"
                          "/datasets/radar/tables/events/insertAll", {"rows": rows})
