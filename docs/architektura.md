@@ -113,14 +113,14 @@ flowchart TB
 
 The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign a topic. A keyword in a headline carries more weight than the same keyword in a summary. Articles with no matching keywords fall into the domestic news category (*Kraj*).
 
-The collector fetches feeds concurrently and reports unavailable sources by name. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
+The collector fetches feeds concurrently and reports each unavailable source by name and HTTP status or error category. The collector retries a timeout once. It also retries HTTP 502, 503 or 504 once if the response carries no `Retry-After` header. Access denials are left alone. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
 
 The sentiment score is the sign of the difference between positive and negative keyword counts. The result is −1, 0 or 1. The rules can miss irony and negation. For example, the Polish sentence *Nie doszło do awarii* means “There was no outage.” The word *awarii* can still lower the score.
 
 <a id="c4"></a>
 ## C4 · Storage code
 
-The diagram shows the public operations in [api/store.py](../api/store.py) and their dependencies. The `open_store()` factory selects `CloudStore` when `RADAR_PROJECT` is set and `LocalStore` otherwise. Both adapters expose the same methods to the API. Only the cloud worker calls `persist()`.
+The diagram shows the public operations in [api/store.py](../api/store.py) and their dependencies. The `open_store()` factory selects `CloudStore` when `RADAR_PROJECT` is set and `LocalStore` otherwise. Both adapters support submitting articles, reading recent headlines and generating reports. Only the cloud worker calls `persist()`.
 
 ```mermaid
 classDiagram
@@ -135,6 +135,7 @@ classDiagram
         +report() dict
     }
     class CloudStore {
+        +known_urls(urls) set
         +recent() list
         +submit(items) int
         +persist(items)
@@ -163,7 +164,7 @@ classDiagram
     LocalStore --> SQLite : article
     CloudStore ..> AnalysisModule : persist
     CloudStore --> PubSub : submit
-    CloudStore --> Firestore : recent and persist
+    CloudStore --> Firestore : lookups, reads and writes
     CloudStore --> BigQuery : report and persist
 ```
 
@@ -171,7 +172,8 @@ classDiagram
 | --- | --- | --- |
 | `submit(items)` | Analyzes entries and returns the number of new SQLite rows. | Publishes batches and returns the number of entries sent. |
 | `persist(items)` | The local adapter handles analysis and storage inside `submit`. | The Pub/Sub handler passes the batch to the worker for analysis and storage. |
-| `recent()` | Reads the `article` table. | Reads the `articles` collection. |
+| `known_urls(urls)` | SQLite rejects duplicate IDs on insert. | Checks timestamps for the current feed candidates by document ID. |
+| `recent()` | Reads the `article` table. | Checks the version in `metadata/news`. Reloads articles when the version changes, on a cold start or after 15 minutes. |
 | `report()` | Counts articles by publisher in SQLite. | Runs a query using `COUNT(DISTINCT article_id)`. |
 
 <a id="import"></a>
@@ -191,8 +193,8 @@ sequenceDiagram
     S->>A: POST /api/collect
     A->>R: Fetch feeds
     R-->>A: RSS or Atom
-    A->>F: Request recently seen URLs
-    F-->>A: Recent articles
+    A->>F: Look up candidate article IDs
+    F-->>A: Timestamps of known articles
     opt New articles found
         A->>P: Publish article batches
         P-->>A: Acknowledge publication
@@ -201,7 +203,7 @@ sequenceDiagram
     loop For each published batch
         P->>W: POST /api/push
         W->>W: Generate ID and classify topic and sentiment
-        W->>F: Write documents by ID
+        W->>F: Commit articles and snapshot version
         W->>B: Append rows for the source report
         alt Both writes succeed
             W-->>P: HTTP 2xx
@@ -211,9 +213,12 @@ sequenceDiagram
         end
     end
     U->>A: GET /api/news
-    A->>F: Fetch latest articles
-    F-->>A: Article documents
-    A-->>U: Analysis results as JSON
+    A->>F: Check snapshot version
+    opt New or stale snapshot
+        A->>F: Fetch latest articles
+        F-->>A: Article documents
+    end
+    A-->>U: JSON or HTTP 304 for a matching ETag
 ```
 
 **When does an article become visible?** Pub/Sub acknowledges a batch once it accepts the messages. The article appears after the worker writes it to Firestore and the dashboard refreshes. Those steps can finish before or after the collector responds to the scheduler.

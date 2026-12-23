@@ -6,15 +6,15 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 38/38 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 6/6 passed | Desktop and mobile Chrome layouts, chart interactions, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 62/62 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 12/12 passed | Desktop and mobile Chrome layouts, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
 | `terraform -chdir=infra test` | 2/2 passed | Project setup and service deployment using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
 The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
 
-## Google Cloud results
+## First Google Cloud deployment
 
 1. Terraform tracked 42 resources, including the random project suffix, API activations and IAM grants. The first Artifact Registry creation attempt returned a permission error. A retry succeeded with the same permissions. The deployment script now retries this specific error once.
 2. Cloud Build completed the first build in 52 seconds and the second in 49 seconds. The second deployment updated both Cloud Run services in the existing project.
@@ -32,9 +32,19 @@ The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetch
 | Niebezpiecznik | 4 |
 | **Total** | **113** |
 
+## Second deployment and RSS diagnosis
+
+We deployed the collector with status reporting, retry handling and snapshot caching to a fresh project in the same region. Cloud Build took 54 seconds. The collector completed in 1.96 seconds. All five Pub/Sub deliveries received HTTP 200. Firestore and BigQuery again agreed on 113 articles and the same publisher counts as above.
+
+The two missing publishers, TVN24 and Bankier, each returned **HTTP 403** from Cloud Run. Both feeds returned HTTP 200 on the local network. The status shows that the remote servers refused these requests. It does not identify their access rules. The reader reports the failure and continues with the other feeds. The local dashboard remains available for a demonstration with all eight publishers when their feeds are reachable.
+
+The live JSON response used 21,266 bytes with gzip, down from 59,768 bytes. A second request with a matching ETag returned HTTP 304. We tested the final typography, publisher marks, sentiment ring and filter interactions locally after the cloud image had been built.
+
 ## Teardown
 
-After the test, `make down` returned `Destroy complete! Resources: 42 destroyed.` The command `terraform -chdir=infra state list` returned an empty list. Google Cloud reported project state `DELETE_REQUESTED` and `billingEnabled=false`. Removing the Firestore TTL policy alone took 5 minutes and 53 seconds. Allow time for this step after the presentation.
+After the test, `make down` returned `Destroy complete! Resources: 42 destroyed.` The command `terraform -chdir=infra state list` returned an empty list. Google Cloud reported project state `DELETE_REQUESTED` and `billingEnabled=false`. During the first deployment, removing the Firestore TTL policy alone took 5 minutes and 53 seconds.
+
+For the second teardown, Terraform left the field policy in place until it deleted the entire database. The database took two seconds to delete. All 42 resources left the state. Google again reported `DELETE_REQUESTED` with billing disabled.
 
 ## Rebuild the offline diagrams
 

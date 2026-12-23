@@ -54,7 +54,8 @@ def check():
         run_scheduler()
         for i in range(24):
             time.sleep(5)
-            data = client.get("/api/news").raise_for_status().json()
+            response = client.get("/api/news").raise_for_status()
+            data = response.json()
             records = data["articles"]
             if not records:
                 continue
@@ -64,7 +65,13 @@ def check():
             counts = result["counts"]
             print(f"Firestore: {len(records)}, BigQuery: {sum(counts.values())}, źródła: {len(counts)}", flush=True)
             if result["engine"] == "BigQuery" and sum(counts.values()) >= len(records) and len(counts) >= 2:
-                print("Niedostępne źródła:", data["errors"])
+                print("Niedostępne źródła:", data["errorDetails"])
+                tag = response.headers["etag"]
+                revalidated = client.get("/api/news", headers={"If-None-Match": tag})
+                # A concurrent worker may have committed between requests.
+                assert revalidated.status_code == 304 or (
+                    revalidated.status_code == 200 and revalidated.headers["etag"] != tag)
+                print("Rewalidacja HTTP:", revalidated.status_code, "Transfer:", response.num_bytes_downloaded)
                 return
     raise RuntimeError("Brak zgodnych danych Firestore i BigQuery w czasie testu")
 

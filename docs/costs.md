@@ -1,8 +1,19 @@
 # News Radar cost estimate
 
-For the **$50 AGH credit**, reserve **$1 for a one-hour cloud test**, including two builds and teardown. The model below suggests less than $0.10 for that session under normal conditions. Use `make down` afterwards. Closing the dashboard stops polling but leaves scheduled imports running.
+Of the **$50 AGH credit**, leave **$10 unused** and use **$40** as the total working budget. Set aside **$1 for a one-hour cloud test**, including two builds and teardown. The model below suggests less than $0.10 for that session under normal conditions. Use `make down` afterwards. Closing the dashboard stops polling but leaves scheduled imports running.
 
 These are planning estimates in USD for Belgium (`europe-west1`) at December 2026 prices, before educational credits. The [deployment test](testy.md) verified the application and cleanup. Only the billing report can confirm actual charges.
+
+## Test usage on December 23, 2026
+
+Both temporary projects were removed and their billing links were disabled. Budget **under $0.20 combined** for the two short sessions under the assumptions below. Until charges settle, count $0.20 against the working budget, leaving $39.80 available for planning. Google may report a different remaining balance when charges settle.
+
+| Session | Cloud Build time | Import check | Planning allowance |
+| --- | ---: | --- | ---: |
+| Initial deployment and repeat build | 52 + 49 seconds | 113 unique articles on two checks | $0.10 |
+| RSS diagnostics and cache validation | 54 seconds | 113 unique articles, 21,266 bytes for a compressed response, then HTTP 304 | $0.10 |
+
+The three builds took 155 seconds in total. Rounding each up to a full minute gives $0.018 at the standard rate before the free allowance. The observed response size scales to about 0.28 MB at 1,500 articles, close to the 0.30 MB assumed below.
 
 ## One day with scheduled imports
 

@@ -2,7 +2,7 @@
 
 News Radar tracks how eight Polish news feeds cover the same events. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
-[Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Terraform](infra/)
+[Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
 
 ![News Radar dashboard showing publication volume, topics and sentiment in demo mode](docs/panel.png)
 
@@ -30,13 +30,14 @@ The interface and news feeds are in Polish. The labels below match what you see 
 
 | Feature | How to use it |
 | --- | --- |
-| Overview (*Przegląd*) | Switch between 6 hours, 24 hours and 7 days. Select a series to hide it. Hover over the chart or focus it and use the arrow keys to inspect an interval. |
+| Overview (*Przegląd*) | Switch between 6 hours, 24 hours and 7 days. The stacked chart shows the two leading topics and the remaining articles. Choose *Do wiadomości* to jump to the headlines. Select a series to hide it. Hover over the chart or focus it and use the arrow keys to inspect an interval. |
 | Topic ranking (*Popularne tematy*) | Switch from publication count (*Publikacje*) to change (*Zmiana*). In a 24-hour window, +8 means the latest 12 hours had eight more articles than the previous 12. Select a topic to open its articles. |
-| News (*Wiadomości*) | Search and filter by publisher, topic or sentiment. Open a headline to compare related stories or visit the original article. |
+| Tone (*Ton wiadomości*) | Hover over a segment to see the number of articles. Select a segment or its legend entry to open the corresponding headlines. Percentages describe the articles in the selected window. |
+| News (*Wiadomości*) | Search and filter by publisher, topic or sentiment. Closing the filter menu preserves the selection. Use *Wyczyść filtry* to reset it. Open a headline to compare related stories or visit the original article. |
 | Watchlist (*Obserwowane*) and bookmarks (*Zapisane*) | Track keywords and save articles. The browser stores these preferences in localStorage for each origin. |
 | Source report (*Raport źródeł*) | Compare article counts by publisher over seven days. The report uses SQLite locally and BigQuery on Google Cloud. |
 
-Each import retrieves up to 25 articles per feed. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words, and sentiment uses a dictionary of Polish terms. Both are estimates.
+Each import retrieves up to 25 articles per feed. If a feed fails, the dashboard shows the publisher and an HTTP status or error category. The remaining feeds continue to update. Publisher marks are local abbreviations and work offline. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words, and sentiment uses a dictionary of Polish terms. Both are estimates.
 
 ## Deploy to Google Cloud
 
@@ -51,7 +52,7 @@ The deployment script uses a separate CLI profile in `.local/gcloud`. It also de
 3. Run `make up`. Terraform creates the project, enables APIs and provisions the image registry. After Cloud Build publishes the image, Terraform deploys two Cloud Run services, a Pub/Sub subscription and a scheduled job.
 4. Run `make cloud-test`. The test checks that anonymous requests are denied, invokes the actual Cloud Scheduler job and compares results from Firestore and BigQuery.
 5. Run `make proxy` and open the [private dashboard](http://127.0.0.1:8081/). Press Ctrl+C to stop the proxy. The import schedule remains active.
-6. **Run `make down` after the demo.** Firestore may take several minutes to remove the time-to-live policy. When teardown finishes, `terraform -chdir=infra state list` should return no resources.
+6. **Run `make down` after the demo.** Terraform deletes the database together with its time-to-live policy. When teardown finishes, `terraform -chdir=infra state list` should return no resources.
 
 If a build or deployment fails, run `make down` to remove partial resources or fix the problem and retry `make up` from the same directory.
 
@@ -67,7 +68,7 @@ If a build or deployment fails, run `make down` to remove partial resources or f
 | Cloud Build and Artifact Registry | Builds have a 10-minute timeout. Registry cleanup keeps the two newest images and removes older versions after a day. |
 | Cloud Storage | Stages source archives in a private bucket. Objects expire after a day. Terraform deletes remaining objects with the bucket. |
 
-These settings reduce usage. They do not enforce a project-wide spending cap. Billing data can arrive late. To conserve student credits, deploy only for tests and presentations. Check Google's pricing for [Cloud Run](https://cloud.google.com/run/pricing), [Cloud Build](https://cloud.google.com/build/pricing) and [BigQuery](https://cloud.google.com/bigquery/pricing), and review [which services support spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
+The dashboard checks a single Firestore version marker before reloading articles. A matching ETag avoids downloading an unchanged response. See [the daily cost model](docs/costs.md). These settings reduce usage. They do not enforce a project-wide spending cap. Billing data can arrive late. To conserve student credits, deploy only for tests and presentations. Check Google's pricing for [Cloud Run](https://cloud.google.com/run/pricing), [Cloud Build](https://cloud.google.com/build/pricing) and [BigQuery](https://cloud.google.com/bigquery/pricing), and review [which services support spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
 
 ## Tests and documentation
 

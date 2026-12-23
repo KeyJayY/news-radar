@@ -7,7 +7,7 @@ const captions = [
   'Readers compare news coverage. The project operator manages the demo environment.',
   'Pub/Sub lets the collector fetch articles while the worker analyzes and stores earlier batches.',
   'The API handles dashboard requests and scheduled imports. The worker processes batches from Pub/Sub.',
-  'LocalStore and CloudStore provide the same operations for reading and importing articles.',
+  'CloudStore checks article IDs in Firestore before publishing new items. LocalStore deduplicates during insertion.',
   'If a write fails, Pub/Sub delivers the batch again. Each article keeps its original ID.',
   'Two private Cloud Run services share one container image. Terraform manages the project.'
 ]
@@ -22,9 +22,9 @@ async function build(){
   await page.evaluate(()=>window.mermaid.initialize({
     startOnLoad:false,theme:'base',deterministicIds:true,deterministicIDSeed:'radar',
     themeVariables:{
-      fontFamily:'Arial, sans-serif',primaryColor:'#eaf4fb',primaryTextColor:'#102a40',
-      primaryBorderColor:'#4a7799',lineColor:'#3c596c',secondaryColor:'#e7f7db',
-      tertiaryColor:'#f2f6fa',clusterBkg:'#f5f8fc',clusterBorder:'#b8c8d8',edgeLabelBackground:'#fff'
+      fontFamily:'Arial, sans-serif',primaryColor:'#edf4f2',primaryTextColor:'#102a40',
+      primaryBorderColor:'#1d5862',lineColor:'#3c596c',secondaryColor:'#ffedc8',
+      tertiaryColor:'#f2f6fa',clusterBkg:'#faf8f1',clusterBorder:'#a7a596',edgeLabelBackground:'#fff'
     },
     flowchart:{nodeSpacing:48,rankSpacing:60,htmlLabels:false}
   }))
@@ -39,10 +39,10 @@ async function build(){
 <title>News Radar • Architecture</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#162636;background:#fff}
-header{display:flex;align-items:center;gap:22px;padding:14px 3%;background:#101317;color:white;flex-wrap:wrap}
-b{font-size:21px;letter-spacing:-.7px}b span{color:#b4f763}nav{display:flex;flex-wrap:wrap;gap:3px}
-button{color:#d8e1eb;background:transparent;border:0;border-radius:6px;cursor:pointer;font:inherit;padding:9px 12px}
-button:hover,#zoom{background:#272c35}button[aria-pressed=true]{color:#11160c;background:#b4f763}
+header{display:flex;align-items:center;gap:22px;padding:14px 3%;background:#faf8f1;color:#1d201e;border-bottom:3px double;flex-wrap:wrap}
+b{font: bold 27px Georgia,serif;letter-spacing:-1px}b span{font-style:italic; color:#bf3419}nav{display:flex;flex-wrap:wrap;gap:3px}
+button{color:inherit;background:transparent;border:0;cursor:pointer;font:inherit;padding:9px 12px}
+button:hover,#zoom{background:#e5e2d9}button[aria-pressed=true]{color:white;background:#1d201e}
 #zoom{margin-left:auto}section>p{text-align:center;font-size:16px;margin:12px auto;padding:0 12px}
 section>div{height:calc(100dvh - 135px);overflow:auto;padding:0 16px}
 .edgeLabel rect.background{opacity:1!important;fill:#fff!important;stroke:#fff!important;stroke-width:3px!important}

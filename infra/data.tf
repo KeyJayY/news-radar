@@ -13,7 +13,9 @@ resource "google_firestore_field" "expiration" {
   collection = "articles"
   field      = "expires"
   # Activation of a TTL policy is asynchronous and can take several hours.
-  skip_wait = true
+  # Destroy the parent database instead of waiting for a separate TTL reset.
+  deletion_policy = "ABANDON"
+  skip_wait       = true
   ttl_config {}
   index_config {}
 }

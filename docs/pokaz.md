@@ -22,7 +22,7 @@
 
 ## Questions to prepare for
 
-**What if one publisher goes offline?** The collector continues with the remaining feeds and reports unavailable sources by name. If every feed fails, the API returns HTTP 503 and preserves previously collected data.
+**What if one publisher goes offline?** The collector continues with the remaining feeds and shows the source name and either the HTTP status or a failure category. Timeouts and selected temporary server failures trigger one retry. If every feed fails, the API returns HTTP 503 and preserves previously collected data.
 
 **What if Pub/Sub delivers a message twice?** Firestore writes to the same document ID. BigQuery can store a second row, so the report counts distinct article IDs.
 
