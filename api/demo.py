@@ -12,7 +12,16 @@ STORIES = [
     ("Świat", "Europejscy liderzy spotkają się w Brukseli", "W agendzie znalazły się zmiany w polityce transportowej."),
     ("Sport", "Polska reprezentacja awansowała do finału mistrzostw Europy", "Decydujący mecz odbędzie się w niedzielę."),
     ("Polityka", "Sejm debatował nad ustawą o transporcie publicznym", "Projekt zakłada dodatkowe połączenia między miastami."),
-    ("Kraj", "Nowy rozkład jazdy pociągów wejdzie w życie w weekend", "Podróżni zyskają nowe połączenia regionalne."),
+    ("Kraj", "Mieszkańcy wybierają nazwę dla nowego parku", "Głosowanie potrwa do niedzieli."),
+    ("Zdrowie", "Szpitale rozszerzają program badań profilaktycznych", "Pacjenci mogą zapisać się przez internet."),
+    ("Cyberbezpieczeństwo", "Oszuści podszywają się pod firmy kurierskie", "Eksperci przestrzegają przed fałszywymi SMS-ami."),
+    ("Kultura", "Krakowski festiwal filmowy ogłasza program", "Widzowie zobaczą debiuty młodych twórców."),
+    ("Transport", "Nowy rozkład jazdy pociągów wchodzi w życie", "Przybędzie połączeń regionalnych."),
+    ("Edukacja", "Szkoły wprowadzają zajęcia z programowania", "Nauczyciele przygotowali materiały dla uczniów."),
+    ("Obronność", "Wojsko rozpoczyna ćwiczenia nad Bałtykiem", "W manewrach wezmą udział żołnierze NATO."),
+    ("Energia", "Elektrownie wiatrowe dostarczyły rekordową ilość energii", "Rachunki za prąd mogą spaść."),
+    ("Prawo", "Sąd ogłosił wyrok w sprawie praw konsumentów", "Stronom przysługuje odwołanie."),
+    ("Wypadki", "Pożar hali magazynowej opanowany", "Strażacy zakończyli akcję po kilku godzinach."),
 ]
 
 
@@ -20,13 +29,15 @@ def demo():
     rng = Random(42)
     now = int(time() // 300) * 300
     result = []
+    size = len(STORIES)
+    weights = [28, 20, 15, 11, 9] + [4] * (size - 5)
     for i in range(720):
-        n = i if i < 9 else rng.choices(range(9), weights=[28, 20, 15, 11, 9, 6, 5, 4, 2])[0]
+        n = i if i < size else rng.choices(range(size), weights=weights)[0]
         topic, title, summary = STORIES[n]
-        if i >= 9:
-            title = f"{title} · relacja {i // 9}"
+        if i >= size:
+            title = f"{title} · relacja {i // size}"
             summary = rng.choice(["Rekord i wzrost. ", "Ryzyko strat. ", "Komentarz. "]) + summary
-        age = i * 120 + 60 if i < 9 else rng.randrange(1200, 86400 if i < 320 else 604800)
+        age = i * 120 + 60 if i < size else rng.randrange(size * 120, 86400 if i < 320 else 604800)
         item = analyze(dict(title=title, summary=summary, url="", ts=now - age,
                             source=list(FEEDS)[i % len(FEEDS)]))
         result.append(dict(item, topic=topic, id=f"demo-{i}"))

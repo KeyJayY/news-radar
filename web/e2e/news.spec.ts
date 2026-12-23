@@ -13,10 +13,10 @@ test('chart, report and topic filters', async({page})=>{
   await expect(page.locator('.tooltip')).toBeVisible()
   await page.locator('.plot').press('Escape')
   await button('Pobierz raport źródeł').click()
-  await expect(page.locator('.report .bar')).toHaveCount(10)
+  await expect(page.locator('.report .bar')).toHaveCount(15)
   await page.locator('.rank-sort').click()
-  await expect(page.getByText('Dynamika tematów')).toBeVisible()
-  const changes = (await page.locator('.ranking button b').allTextContents()).map(Number)
+  await expect(page.getByRole('heading',{name:'Dynamika tematów'})).toBeVisible()
+  const changes = (await page.locator('.topics > .ranking button b').allTextContents()).map(Number)
   expect(changes).toEqual([...changes].sort((a,b)=>b-a))
   await page.locator('.ranking button').first().click()
   const topic = await page.getByLabel('Temat',{exact:true}).inputValue()
@@ -94,16 +94,30 @@ test('partial RSS failure keeps headlines available and never leaks into demo', 
   })
   await page.getByRole('button',{name:'Live',exact:true}).click()
   await expect(page.locator('.banner')).toContainText('Bankier (HTTP 503), TVN24 (HTTP 403)')
-  await expect(page.locator('.subtitle')).toContainText('8/10 źródeł')
+  await expect(page.locator('.subtitle')).toContainText('13/15 źródeł')
   await expect(page.locator('.entry')).toHaveCount(12)
   await page.getByRole('button',{name:'Demo',exact:true}).click()
-  await expect(page.locator('.subtitle')).toContainText('10/10 źródeł')
+  await expect(page.locator('.subtitle')).toContainText('15/15 źródeł')
   await expect(page.locator('.banner')).not.toContainText('HTTP')
 })
 
-test('filter WP and Onet stories and show the correct publisher marks', async({page})=>{
+test('open every topic and browse a category outside the top five', async({page})=>{
+  const button = page.getByRole('button',{name:'Wszystkie tematy (18)'})
+  await button.click()
+  const modal = page.getByRole('dialog',{name:'Wszystkie tematy'})
+  await expect(modal.locator('.ranking button')).toHaveCount(18)
+  await expect(modal.locator('.ordinal').last()).toHaveText('18')
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+  await button.click()
+  await modal.getByRole('button',{name:/Cyberbezpieczeństwo/}).click()
+  await expect(page.getByLabel('Temat',{exact:true})).toHaveValue('Cyberbezpieczeństwo')
+  await expect(page.locator('.entry .topic').first()).toHaveText('Cyberbezpieczeństwo')
+})
+
+test('filter new publisher stories and show the correct publisher marks', async({page})=>{
   await page.getByRole('button',{name:'Filtry',exact:true}).click()
-  for(const [name,mark] of [['WP','wp'],['Onet','O']]) {
+  for(const [name,mark] of [['WP','wp'],['Onet','O'],['TVP Info','TVP'],['Money.pl','m'],['Business Insider','BI'],['Defence24','D'],['Antyweb','aw']]) {
     await page.getByLabel('Źródło',{exact:true}).selectOption(name)
     await expect(page.locator('.entry .publisher strong>span:last-child').first()).toHaveText(name)
     await expect(page.locator(`.entry .outlet[data-mark="${mark}"]`)).toHaveCount(12)
@@ -158,7 +172,7 @@ test('align headings, publisher marks and tone indicators across responsive layo
       expect(delta,name+' at '+width+'px').toBeLessThanOrEqual(0.5)
   }
   await page.locator('.entry-body').first().click()
-  await expect(page.locator('dialog .title')).toHaveCSS('border-bottom-style','solid')
+  await expect(page.locator('dialog[open] .title')).toHaveCSS('border-bottom-style','solid')
 })
 
 test('public refresh only reads existing data', async({page})=>{

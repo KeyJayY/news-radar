@@ -1,4 +1,5 @@
 from api import demo
+from api.analysis import TOPICS
 
 
 def test_demo_is_reproducible_sorted_and_separate_from_real_links(monkeypatch):
@@ -10,6 +11,7 @@ def test_demo_is_reproducible_sorted_and_separate_from_real_links(monkeypatch):
     assert all(row["id"].startswith("demo-") and not row["url"] for row in data)
     assert {row["source"] for row in data} == set(demo.FEEDS)
     assert {row["sentiment"] for row in data} == {-1, 0, 1}
+    assert {row["topic"] for row in data} == set(TOPICS) | {"Kraj"}
     timestamps = [row["ts"] for row in data]
     assert timestamps == sorted(timestamps, reverse=True)
     assert now - 7 * 86400 <= min(timestamps) < now - 86400 < max(timestamps) <= now

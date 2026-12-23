@@ -6,8 +6,8 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 67/67 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 18/18 passed | Desktop and mobile Chrome layouts, WP and Onet filters, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 77/77 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 20/20 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
 | `terraform -chdir=infra test` | 4/4 passed | Project setup, private deployment, optional public reader, log-based counters and dashboard filters using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
@@ -76,3 +76,12 @@ On December 23, 2026, Terraform enabled Cloud Monitoring and created three user-
 The collector and worker recorded the same hashed article ID for Polsat News. The two failure series identified TVN24 and Bankier. The local collector parsed 25 entries from each of these feeds. Cloud Run received HTTP 403 for both without following a redirect. The TVN24 response carried a CloudFront identifier. [CloudFront can relay a 403 from multiple sources](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/http-403-permission-denied.html), so the exact rule remains unknown. The Bankier response included [Cloudflare's challenge header](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/).
 
 To repeat the check, run `make cloud-test`, then use the [log filter and dashboard](../README.md#application-monitoring). Allow time for metrics to appear. Counts vary with feed availability and newly published articles. The two article counters can remain flat during a successful run if every URL is already known.
+
+
+## Expanded feed coverage
+
+A temporary local SQLite database received 308 articles from all 15 feeds during a single run. All 18 topics were present. In the first cloud import after adding WP and Onet, the public reader returned 15 WP articles and 20 Onet articles.
+
+The browser tests check all seven new publisher marks and filters on desktop and mobile. The topic dialog lists all 18 demo topics. Tests verify keyboard dismissal, focus restoration and navigation to a topic outside the top five. A backend regression test checks that older articles reflect updated classification rules without changing stored records.
+
+After adding TVP Info, Money.pl, Business Insider, Defence24 and Antyweb, the scheduler check counted 266 articles in Firestore and 266 distinct IDs in BigQuery across 13 publishers. The public Cloud Run dashboard returned HTTP 200. Its live API included all seven new publishers and all 18 topics. TVN24 and Bankier still returned HTTP 403. These results describe one import on December 23, 2026.

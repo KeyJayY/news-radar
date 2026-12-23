@@ -1,6 +1,6 @@
 # University project for the Google Cloud Platform course — News Radar
 
-News Radar tracks how ten Polish news feeds cover the same events. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
+News Radar compares coverage across 15 Polish news feeds and classifies articles into 18 topics. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
 [Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
 
@@ -31,7 +31,7 @@ The interface and news feeds are in Polish. The labels below match what you see 
 | Feature | How to use it |
 | --- | --- |
 | Overview (*Przegląd*) | Switch between 6 hours, 24 hours and 7 days. The stacked chart shows the two leading topics and the remaining articles. Choose *Do wiadomości* to jump to the headlines. Select a series to hide it. Hover over the chart or focus it and use the arrow keys to inspect an interval. |
-| Topic ranking (*Popularne tematy*) | Switch from publication count (*Publikacje*) to change (*Zmiana*). In a 24-hour window, +8 means the latest 12 hours had eight more articles than the previous 12. Select a topic to open its articles. |
+| Topic ranking (*Popularne tematy*) | Switch from publication count (*Publikacje*) to change (*Zmiana*). In a 24-hour window, +8 means the latest 12 hours had eight more articles than the previous 12. Select a topic to open its articles. Choose *Wszystkie tematy* to see every topic with articles in the selected time window. |
 | Tone (*Ton wiadomości*) | Hover over a segment to see the number of articles. Select a segment or its legend entry to open the corresponding headlines. Percentages describe the articles in the selected window. |
 | News (*Wiadomości*) | Search and filter by publisher, topic or sentiment. Closing the filter menu preserves the selection. Use *Wyczyść filtry* to reset it. Open a headline to compare related stories or visit the original article. |
 | Watchlist (*Obserwowane*) and bookmarks (*Zapisane*) | Track keywords and save articles. The browser stores these preferences in localStorage for each origin. |

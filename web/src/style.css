@@ -97,6 +97,16 @@ h2,h3,.headline {font:700 clamp(28px,2.35vw,35px)/1.08 var(--serif); letter-spac
 .ranking {margin-top:13px; display:flex; flex-direction:column; flex:1}
 .ranking button {display:grid; grid-template-columns:30px 1fr 22% 40px; align-items:center; gap:9px;
   min-height:49px; padding:8px 0; border-top:1px solid var(--line); font-size:16px; line-height:1.18; letter-spacing:-.018em; font-weight:600; flex:1 0 auto; max-height:72px}
+.all-topics {align-self:flex-end; display:flex; align-items:center; gap:5px; font-size:13px; font-weight:600; color:var(--red); min-height:32px; margin-top:4px}
+.ranking button>span:nth-child(2) {overflow-wrap:anywhere}
+.topic-index {padding:0 clamp(14px,3vw,30px) 18px}
+.topic-index .title {position:sticky; top:0; background:var(--paper); padding:14px 0; z-index:1}
+.topic-index .ranking {margin:0}
+.topic-index button {text-align:left}
+@media (max-width:440px) {
+  .topic-index .ranking button {grid-template-columns:24px minmax(0,1fr) 36px; gap:5px; font-size:14px}
+  .topic-index .ranking svg {display:none}
+}
 .ordinal {font:italic 500 21px/1 var(--serif); color:var(--muted); letter-spacing:-.06em}
 .ranking svg {width:100%; height:24px; overflow:visible}
 .ranking b,.tone-list b,.bar b {text-align:right; font:500 15px var(--mono)}
@@ -145,7 +155,10 @@ select,form input {flex:1; min-width:0; font-size:15px; border:1px solid var(--l
 .outlet {display:inline-grid; place-items:center; flex:none; width:18px; height:18px; font-weight:850; letter-spacing:-.045em; border-radius:4px; font-size:12px; line-height:1}
 .outlet[data-mark="24"] {border-radius:50%; font-size:9px; outline:1px solid white; outline-offset:-2px}
 .outlet[data-mark="RMF"] {font-size:7.5px; font-style:italic; letter-spacing:-.075em; padding-right:1px}
-.outlet[data-mark="wp"] {font-size:10px; text-transform:none; letter-spacing:-.09em}
+.outlet[data-mark="TVP"] {font-size:7.5px}
+.outlet[data-mark="BI"] {font:800 11px/1 var(--serif)}
+.outlet[data-mark="m"] {text-transform:none}
+.outlet[data-mark="aw"],.outlet[data-mark="wp"] {font-size:10px; text-transform:none; letter-spacing:-.09em}
 .outlet[data-mark="O"] {border-radius:50%; font-weight:900}
 .outlet[data-mark="i"],.outlet[data-mark="B"],.outlet[data-mark="N"] {font:800 14px/1 var(--serif)}
 .outlet[data-mark="SW"],.outlet[data-mark="N!"] {font-size:9px}

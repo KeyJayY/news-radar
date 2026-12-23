@@ -2,6 +2,7 @@
 import calendar
 import hashlib
 import html
+from functools import lru_cache
 import re
 import time
 from time import sleep
@@ -20,16 +21,30 @@ FEEDS = {
     "Spider's Web": "https://spidersweb.pl/feed",
     "Niebezpiecznik": "https://niebezpiecznik.pl/feed/",
     "Bankier": "https://www.bankier.pl/rss/wiadomosci.xml",
+    "TVP Info": "https://www.tvp.info/tvp.info/rss+xml.php",
+    "Money.pl": "https://www.money.pl/rss/rss.xml",
+    "Business Insider": "https://businessinsider.com.pl/.feed",
+    "Defence24": "https://defence24.pl/_rss",
+    "Antyweb": "https://antyweb.pl/feed/",
     "Nauka w Polsce": "https://naukawpolsce.pl/rss.xml",
 }
 TOPICS = {
     "Sztuczna inteligencja": r"\b(ai|gpt|openai|chatgpt|gemini|llm|claude|nvidia)\b|sztuczn\w+ inteligenc",
-    "Gospodarka": r"gospodar|inflac|kredyt|złoteg|giełd|bank|budżet|podat|gospodarc|cen[ayę]|rynk|walut|finans|bitcoin|pienią|stóp procent|eksport",
-    "Technologia": r"technolog|smartfon|android|iphone|apple|microsoft|internet|cyber|oprogramowan|siec[ią]|google|hasł|haker|oszust|komputer|aplikac|procesor|telefon",
-    "Nauka": r"nauk|odkry|badacz|kosm|planet|nasa|lecz|medyc|zdrow|rakiet|uniwersyt|badani|księżyc",
-    "Klimat": r"klimat|pogod|energ|wiatr|temperatur|elektr|burz|śnieg|alarm|środowisk|ekolog|powód|węgl|opad",
+    "Cyberbezpieczeństwo": r"\b(?:cyber|phishing|ransomware|malware|haker|hacker|oszuści|oszust|wyciek\w* (?:danych|haseł)|wyciekły dane|podatnoś|włamani\w* do (?:sieci|systemu|konta)|ataki? ddos)",
+    "Obronność": r"\b(?:obronnoś|obrony (?:narodowej|powietrznej)|wojsk|armi[aię]|żołnier|zbroje|uzbroj|czołg|myśliw(?:iec|c)|rakiet\w* (?:balist|manewr)|pocisk|artyleri|nato\b|front(?:u|em|ach)?\b|rozejm|nalot|ostrzał|przechwyc|f-35|f-16)",
+    "Zdrowie": r"\b(?:zdrow|lekar|lek(?:i|ów|iem|u|om|ami)?\b|chorob|medyc|pacjen|szpital|przychodn|nfz\b|terapi|zakaż|epidemi|szczepi|nowotw|leczeni|gryp|ratowni\w* medyczn)",
+    "Transport": r"\b(?:transport|pociąg|kolejow|kolej\b|pkp\b|autobus|tramwaj|autostrad|obwodnic|lotnisk|rozkład jazdy|motoryzac|samoch[oó]d|kierow|drogow|lini\w* lotnicz|tesl[aię])",
+    "Prawo": r"\b(?:sąd(?:y|u|em|ach|owy|owa|owe)?\b|wyrok|trybunał|prokuratur|śledztw|zarzut|areszt|oskarż|adwokat|przestęp|kodeks|pozew|proces sądowy|przesłuchan)",
+    "Wypadki": r"\b(?:wypad(?:ek|k)|katastrof|karambol|zderzeni|pożar|poszkodowan|potrące|wykolej|kolizj|ewakuacj|rann(?:i|ych|y|a|e)\b)",
+    "Edukacja": r"\b(?:edukac|szko[łl]|szkół|uczeń|uczenn|uczni|nauczyciel|matur|egzamin|przedszkol|oświat|rekrutacj\w* na studia|student|uczelni)",
+    "Kultura": r"\b(?:kultur|książ[ke]|teatr|muzeum|literatur|pisarz|koncert|muzyk|album|artyst|aktor|film|serial|festiwal|kina\b|kinie\b|netflix|tradycj|zwyczaj|wigili)",
+    "Energia": r"\b(?:energi|energet|elektrowni|fotowolta|oze\b|taryf|cen\w* (?:gazu|prądu|ropy|paliw)|węgl|górnictw|gazociąg|rafineri|paliw|diesel)",
+    "Gospodarka": r"gospodar|inflac|kredyt|złoteg|giełd|\bbank|budżet|\bpodat(?:ek|k)|\bcen[ayę]\b|rynk|walut|finans|bitcoin|pienią|stóp procent|eksport",
+    "Technologia": r"technolog|smartfon|android|iphone|apple|microsoft|internet|oprogramowan|siec[ią]|google|hasł|komputer|aplikac|procesor|telefon",
+    "Nauka": r"nauk|odkry|badacz|kosm|planet|nasa|rakiet|uniwersyt|badani|księżyc",
+    "Klimat": r"klimat|pogod|wiatr|temperatur|burz|śnieg|środowisk|ekolog|powodzi|powódź|opad|mro[zź]|mróz|imgw",
     "Sport": r"sport|lig[aię]|piłk|mecz|tenis|mistrz|finał|igrzysk|turniej|świątek|lewandowsk",
-    "Polityka": r"sejm|prezydent|premier|minister|polity|trump|tusk|nawrock|wybor|rząd|ustaw|parti|senat|posł|poseł",
+    "Polityka": r"sejm|prezydent|premier(?:a rządu|owi|em|zy|ów)?\b|minister|polity|trump|tusk|nawrock|wybor|rząd|ustaw|parti|senat|posł|poseł",
     "Świat": r"europ|ukrain|rosj|niemc|wojn|chin[yas]|ameryk|atak|franc|świat|zagranic|\busa\b|moskw|izrael|iran",
 }
 POSITIVE = r"\b(sukces|wzrost|zysk|przełom|rekord|popraw|wygran|zwycię|awans|uratowa|pomoc|rozw[oó]j|pozytyw|tańsz|nowatorsk|odkry|porozumieni|skuteczn|oszczęd)"
@@ -56,16 +71,22 @@ def article_id(key):
     return hashlib.sha256(key.encode()).hexdigest()[:24]
 
 
+@lru_cache(maxsize=2048)
+def classify(title, summary):
+    headline, body = title.lower(), summary.lower()
+    scores = {topic: 3 * len(re.findall(pattern, headline)) + len(re.findall(pattern, body))
+              for topic, pattern in TOPICS.items()}
+    topic = max(scores, key=scores.get)
+    return topic if scores[topic] else "Kraj"
+
+
 def analyze(item):
     title = item["title"]
     text = (title + " " + item["summary"]).lower()
-    scores = {topic: len(re.findall(pattern, title.lower())) * 2 + len(re.findall(pattern, text))
-              for topic, pattern in TOPICS.items()}
-    topic = max(scores, key=scores.get)
     tone = len(re.findall(POSITIVE, text)) - len(re.findall(NEGATIVE, text))
     key = item["url"] or title
     return dict(item, id=article_id(key),
-                topic=topic if scores[topic] else "Kraj",
+                topic=classify(title, item["summary"]),
                 sentiment=(tone > 0) - (tone < 0))
 
 

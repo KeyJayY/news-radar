@@ -109,7 +109,7 @@ def test_cloud_collector_filters_candidates_without_loading_dashboard(monkeypatc
 
 def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(monkeypatch):
     db = CloudStore("test")
-    rows = [dict(ROW, summary="x" * 2000)]
+    rows = [dict(ROW, summary="x" * 2000, topic="Gospodarka")]
     monkeypatch.setattr(db, "recent", lambda: rows)
     api = TestClient(main.create_app(db))
     original = api.get("/api/news", headers={"Accept-Encoding": "gzip"})
@@ -120,7 +120,7 @@ def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(mo
     condition = {"If-None-Match": original.headers["etag"]}
     unchanged = api.get("/api/news", headers=condition)
     assert unchanged.status_code == 304 and unchanged.content == b""
-    rows.append(dict(ROW, ts=ROW["ts"] - 30))
+    rows.append(dict(ROW, ts=ROW["ts"] - 30, topic="Gospodarka"))
     updated = api.get("/api/news", headers=condition)
     assert updated.status_code == 200 and updated.json()["articles"] == rows
     assert updated.headers["etag"] != original.headers["etag"]
@@ -171,3 +171,12 @@ def test_failed_publish_has_no_success_events(monkeypatch, capsys):
     with pytest.raises(RuntimeError, match="publish failed"):
         main.Collector(db).collect()
     assert not capsys.readouterr().out
+
+
+def test_snapshot_reclassifies_old_articles_without_mutating_storage(monkeypatch):
+    db = CloudStore("test")
+    old = dict(ROW, title="Pociągi dalekobieżne", summary="", topic="Kraj")
+    monkeypatch.setattr(db, "recent", lambda: [old])
+    api = TestClient(main.create_app(db))
+    assert api.get("/api/news").json()["articles"][0]["topic"] == "Transport"
+    assert old["topic"] == "Kraj"

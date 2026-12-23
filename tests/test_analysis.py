@@ -125,7 +125,16 @@ def test_analysis_identity_depends_on_url_not_headline():
     ("Sukces OPENAI", "Nowy smartfon i komputer", "Sztuczna inteligencja", 1),
     ("Awaria internetu", "", "Technologia", -1),
     ("Sejm uchwalił ustawę", "Sukces mimo protestów", "Polityka", 0),
-    ("Pociągi dalekobieżne", "", "Kraj", 0),
+    ("Pociągi dalekobieżne", "", "Transport", 0),
+    ("Zmiany w naszym mieście", "", "Kraj", 0),
+    ("Szpital przyjmuje pacjentów", "", "Zdrowie", 0),
+    ("Wojsko kupuje czołgi", "", "Obronność", 0),
+    ("Wyciek danych klientów banku", "", "Cyberbezpieczeństwo", -1),
+    ("Pożar w magazynie", "", "Wypadki", -1),
+    ("Sąd wydaje wyrok", "", "Prawo", 0),
+    ("Premiera filmu w kinie", "", "Kultura", 0),
+    ("Matura i zmiany w szkołach", "", "Edukacja", 0),
+    ("Ceny prądu i nowe taryfy", "", "Energia", 0),
     ("Polska w finale mistrzostw", "Zwycięstwo w meczu", "Sport", 1),
 ])
 def test_topic_weighting_and_sentiment(title, summary, topic, tone):

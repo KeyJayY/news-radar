@@ -1,6 +1,6 @@
-import {useState} from 'react'
+import {useRef, useState} from 'react'
 import {Outlet} from './feed'
-import {ArrowDown, ArrowUpDown, Info} from 'lucide-react'
+import {ArrowDown, ArrowUpDown, ArrowUpRight, Info, X} from 'lucide-react'
 import {buckets, moods, palette, timeLabel, type Article, type ranking} from './data'
 
 type Series = {items: Article[], ranks: ReturnType<typeof ranking>, now:number, hours:number}
@@ -105,6 +105,7 @@ export function History({items, ranks, now, hours}: Series) {
 
 export function Topics({ranks,now,hours,onSelect}:Series & {onSelect:(topic:string)=>void}) {
   const [change,setChange] = useState(false)
+  const indexDialog = useRef<HTMLDialogElement>(null)
   const topics = ranks.map(([name,items],i)=>{
     const values = buckets(items,now-hours*3600,hours*3600,16)
     const delta = values.reduce((sum,n,index)=>sum+(index<8?-n:n),0)
@@ -112,6 +113,18 @@ export function Topics({ranks,now,hours,onSelect}:Series & {onSelect:(topic:stri
   })
   if (change) topics.sort((a,b)=>b.delta-a.delta)
   const half = hours / 2
+  const rows = topics.map(({name,values,count,delta,color},i)=>{
+    return <button key={name} onClick={()=>onSelect(name)} title={'Pokaż wiadomości • '+name}>
+      <span className="ordinal">{String(i+1).padStart(2,'0')}</span>
+      <span>{name}</span>
+      <svg viewBox="0 0 78 22" preserveAspectRatio="none" aria-hidden>
+        <path d={curve(values,Math.max(1,...values),78,22)} stroke={color} fill="none" strokeWidth="1.8" vectorEffect="non-scaling-stroke"/>
+      </svg>
+      <b className={!change||!delta?'':delta>0?'gain':'loss'}>
+        {change?(delta>0?'+':'')+delta:count}
+      </b>
+    </button>
+  })
   return <section className="card topics">
     <div className="title">
       <h2>{change?'Dynamika tematów':'Popularne tematy'}</h2>
@@ -122,20 +135,22 @@ export function Topics({ranks,now,hours,onSelect}:Series & {onSelect:(topic:stri
     </div>
     {change && <p className="comparison">Liczba publikacji z ostatnich {half} godz. w porównaniu z poprzednimi {half} godz.</p>}
     <div className="ranking">
-      {topics.slice(0,5).map(({name,values,count,delta,color},i)=>{
-        return <button key={name} onClick={()=>onSelect(name)} title={'Pokaż wiadomości • '+name}>
-          <span className="ordinal">{'0'+(i+1)}</span>
-          <span>{name}</span>
-          <svg viewBox="0 0 78 22" preserveAspectRatio="none" aria-hidden>
-            <path d={curve(values,Math.max(1,...values),78,22)} stroke={color} fill="none" strokeWidth="1.8" vectorEffect="non-scaling-stroke"/>
-          </svg>
-          <b className={!change||!delta?'':delta>0?'gain':'loss'}>
-            {change?(delta>0?'+':'')+delta:count}
-          </b>
-        </button>
-      })}
+      {rows.slice(0,5)}
       {!ranks.length && <p className="hint">Brak publikacji w tym okresie.</p>}
     </div>
+    {topics.length>5 && <>
+      <button className="all-topics" aria-haspopup="dialog" onClick={()=>indexDialog.current?.showModal()}>
+        Wszystkie tematy ({topics.length}) <ArrowUpRight size={15}/>
+      </button>
+      <dialog ref={indexDialog} className="topic-index" aria-labelledby="topics-heading"
+        onClick={e=>{if(e.target===e.currentTarget)indexDialog.current?.close()}}>
+        <div className="title">
+          <h2 id="topics-heading">{change?'Dynamika tematów':'Wszystkie tematy'}</h2>
+          <button className="icon" aria-label="Zamknij tematy" onClick={()=>indexDialog.current?.close()}><X/></button>
+        </div>
+        <div className="ranking">{rows}</div>
+      </dialog>
+    </>}
   </section>
 }
 
