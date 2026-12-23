@@ -81,7 +81,7 @@ export function Feed(props:ListProps & {
     <div className="title">
       <h2>{heading}<small>{filtered.length}</small></h2>
       <div className="searchbox">
-        <label><Search size={16}/><input aria-label="Szukaj wiadomości" type="search" placeholder="Szukaj wiadomości…" value={query} onChange={e=>filter({...filters,query:e.target.value})}/></label>
+        <label><Search size={16}/><input aria-label="Szukaj wiadomości" type="search" placeholder="Szukaj…" value={query} onChange={e=>filter({...filters,query:e.target.value})}/></label>
         <button className="icon" aria-label="Filtry" title="Filtry" aria-expanded={show||isFiltering} onClick={()=>{
           if (isFiltering) {filter({...clear,query});setShow(false)}
           else setShow(!show)

@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Activity, ChartNoAxesColumn, Info, PieChart, TrendingUp} from 'lucide-react'
+import {Activity, ArrowUpDown, ChartNoAxesColumn, Info, PieChart, TrendingUp} from 'lucide-react'
 import {buckets, moods, palette, timeLabel, type Article, type ranking} from './data'
 
 type Series = {items: Article[], ranks: ReturnType<typeof ranking>, now:number, hours:number}
@@ -40,7 +40,7 @@ export function History({items, ranks, now, hours}: Series) {
     <div className="plot" tabIndex={0} role="group" aria-label="Wykres publikacji. Strzałki w lewo i prawo wybierają przedział."
       onPointerMove={e => {
         const rect = e.currentTarget.getBoundingClientRect()
-        setPoint(Math.max(0,Math.round((e.clientX-rect.x)/rect.width*(n-1))))
+        setPoint(Math.max(0,Math.floor((e.clientX-rect.x)/rect.width*n)))
       }} onPointerLeave={()=>setPoint(null)} onBlur={()=>setPoint(null)}
       onKeyDown={e => {
         if (e.key === 'Escape') setPoint(null)
@@ -50,7 +50,8 @@ export function History({items, ranks, now, hours}: Series) {
         }
       }}>
       {[4,3,2,1,0].map((x,i)=><div className="gridline" key={x} style={{top:i*25+'%'}}><span>{x*step}</span></div>)}
-      <svg viewBox="0 0 640 178" preserveAspectRatio="none" aria-hidden>
+      <svg viewBox="0 0 640 178" preserveAspectRatio="none" aria-hidden
+        style={{left:50/n+'%',width:100*(n-1)/n+'%'}}>
         <defs>
           <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
             <stop stopColor={palette[0]} stopOpacity=".22"/><stop offset="1" stopColor={palette[0]} stopOpacity=".008"/>
@@ -66,9 +67,9 @@ export function History({items, ranks, now, hours}: Series) {
       </svg>
       <div className="ticks">{Array.from({length:hours===168?8:7},(_,i)=>
         <span key={i}>{timeLabel(start + duration * i / (hours===168?7:6),hours===168)}</span>)}</div>
-      {at!==null && <div className="crosshair" style={{left:at/(n-1)*100+'%'}}>
+      {at!==null && <div className="crosshair" style={{left:(at+.5)/n*100+'%'}}>
         {shown.map(s=><i style={{top:100*(1-s.values[at]/max)+'%',background:s.color}} key={s.name}/>)}
-        <div role="status" className={'tooltip'+(at>n/2?' reverse':'')}>
+        <div role="status" className={'tooltip'+(at>=n/2?' reverse':'')}>
           <strong>{timeLabel(start+at*duration/n,true)}, {timeLabel(start+at*duration/n)} – {timeLabel(start+(at+1)*duration/n)}</strong>
           {shown.map(s=><div key={s.name}><i style={{background:s.color}}/>{s.name}<b>{s.values[at]}</b></div>)}
         </div></div>}
@@ -77,19 +78,34 @@ export function History({items, ranks, now, hours}: Series) {
 }
 
 export function Topics({ranks,now,hours,onSelect}:Series & {onSelect:(topic:string)=>void}) {
+  const [change,setChange] = useState(false)
+  const topics = ranks.map(([name,items],i)=>{
+    const values = buckets(items,now-hours*3600,hours*3600,16)
+    const delta = values.reduce((sum,n,index)=>sum+(index<8?-n:n),0)
+    return {name,count:items.length,values,delta,color:palette[(i+1)%palette.length]}
+  })
+  if (change) topics.sort((a,b)=>b.delta-a.delta)
+  const half = hours / 2
   return <section className="card topics">
-    <div className="title"><h2><TrendingUp/>Popularne tematy</h2><span>Publikacje</span></div>
+    <div className="title">
+      <h2><TrendingUp/>{change?'Dynamika tematów':'Popularne tematy'}</h2>
+      <button className="rank-sort" onClick={()=>setChange(!change)}
+        aria-pressed={change} title={change?'Sortuj według liczby publikacji':'Sortuj według zmiany liczby publikacji'}>
+        {change?'Zmiana':'Publikacje'} <ArrowUpDown size={13}/>
+      </button>
+    </div>
+    {change && <p className="comparison">Liczba publikacji z ostatnich {half} godz. w porównaniu z poprzednimi {half} godz.</p>}
     <div className="ranking">
-      {ranks.slice(0,5).map(([name,items],i)=>{
-        const values = buckets(items,now-hours*3600,hours*3600,16)
-        const color = palette[(i+1)%palette.length]
+      {topics.slice(0,5).map(({name,values,count,delta,color},i)=>{
         return <button key={name} onClick={()=>onSelect(name)} title={'Pokaż wiadomości • '+name}>
           <span className="ordinal">{'0'+(i+1)}</span>
           <span>{name}</span>
           <svg viewBox="0 0 78 22" preserveAspectRatio="none" aria-hidden>
             <path d={curve(values,Math.max(1,...values),78,22)} stroke={color} fill="none" strokeWidth="1.7" vectorEffect="non-scaling-stroke"/>
           </svg>
-          <b>{items.length}</b>
+          <b className={!change||!delta?'':delta>0?'gain':'loss'}>
+            {change?(delta>0?'+':'')+delta:count}
+          </b>
         </button>
       })}
       {!ranks.length && <p className="hint">Brak publikacji w tym okresie.</p>}
@@ -104,7 +120,7 @@ export function Tone({items,select}:{items:Article[],select:(value:string)=>void
     const share = items.length ? n/items.length*100 : 0
     const part = {...m,n,share,offset}
     offset += share
-    return part
+    return {...part, percent:Math.round(offset)-Math.round(part.offset)}
   })
   return <section className="card tone">
     <div className="title"><h2><PieChart/>Sentyment</h2>
@@ -121,7 +137,7 @@ export function Tone({items,select}:{items:Article[],select:(value:string)=>void
         <div><b>{items.length}</b> publikacji</div>
       </div>
       <div className="tone-list">{stats.map(s=><button key={s.name} onClick={()=>select(String(s.value))}>
-        <i style={{background:s.color}}/>{s.name}<b>{Math.round(s.share)}%</b>
+        <i style={{background:s.color}}/>{s.name}<b>{s.percent}%</b>
       </button>)}</div>
     </div>
   </section>
