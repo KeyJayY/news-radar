@@ -1,0 +1,145 @@
+import {useEffect, useRef, useState} from 'react'
+import {ArrowUpRight, Bookmark, ChevronDown, ExternalLink, Plus, Search, SlidersHorizontal, X} from 'lucide-react'
+import {age, matches, moods, similar, type Article} from './data'
+
+const marks: Record<string,[string,string,string?]> = {
+  TVN24:['24','#3469d9'],
+  'Polsat News':['P','#ee8521'],
+  RMF24:['RMF','#fadc38','#151a23'],
+  Interia:['i','#df464d'],
+  "Spider's Web":['SW','#f2f2f2','#121316'],
+  Niebezpiecznik:['N!','#cf3938'],
+  Bankier:['B','#3063a2'],
+  'Nauka w Polsce':['N','#20968a'],
+}
+
+function Outlet({name}:{name:string}) {
+  const [label,background,color='#fff'] = marks[name] ?? [name.charAt(0),'#527284']
+  return <span aria-hidden className="outlet" style={{background,color,fontSize:label.length>2?10:label.length===2?13:17}}>{label}</span>
+}
+
+function Mood({value}:{value:number}) {
+  const m=moods.find(m=>m.value===value)!
+  return <span className="mood" style={{color:m.color}}><i style={{background:m.color}}/>{m.name}</span>
+}
+
+type ListProps = {
+  pool: Article[]
+  now: number
+  saved: Article[]
+  save: (article:Article)=>void
+}
+
+function Details({article, pool, saved, save, set}:ListProps & {article:Article,set:(a?:Article)=>void}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const related = similar(article,pool)
+  const active = saved.some(a=>a.id===article.id)
+  useEffect(()=>{
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  },[])
+  return <dialog ref={ref} aria-labelledby="headline" onCancel={()=>set()}
+    onClick={e=>{if(e.target===e.currentTarget)set()}}>
+    <div className="story">
+      <div className="title"><span className="by"><Outlet name={article.source}/>{article.source}</span>
+        <button className="icon" aria-label="Zamknij" onClick={()=>set()}><X/></button></div>
+      <h2 id="headline">{article.title}</h2>
+      <div className="meta"><time>{new Date(article.ts*1000).toLocaleString('pl')}</time>
+        <span>{article.topic}</span><Mood value={article.sentiment}/></div>
+      <p>{article.summary||'Źródło nie udostępniło opisu.'}</p>
+      <div className="actions">
+        {/^https?:\/\//i.test(article.url) && <a className="primary" href={article.url} target="_blank" rel="noopener noreferrer">Otwórz artykuł <ExternalLink size={16}/></a>}
+        <button className="secondary" onClick={()=>save(article)}><Bookmark size={16} fill={active?'currentColor':'none'}/>{active?'Usuń z zapisanych':'Zapisz'}</button>
+      </div>
+      <h3>Podobne nagłówki w innych mediach</h3>
+      {related.length===0 && <p className="hint">Nie znaleziono podobnych nagłówków.</p>}
+      {related.map(a=><button key={a.id} className="related" onClick={()=>{set(a);ref.current?.scrollTo(0,0)}}>
+        <span className="by"><Outlet name={a.source}/>{a.source}<Mood value={a.sentiment}/></span>
+        <span>{a.title} <ArrowUpRight size={14}/></span>
+      </button>)}
+    </div>
+  </dialog>
+}
+
+export type Filters = {topic:string,mood:string,source:string,query:string}
+export const clear:Filters = {topic:'',mood:'',source:'',query:''}
+export function Feed(props:ListProps & {
+  items:Article[],heading:string,filters:Filters,filter:(f:Filters)=>void,sources:string[],empty:string,
+}) {
+  const {items,heading,saved,save,now,pool,filters,filter,sources,empty}=props
+  const [article,setArticle]=useState<Article>()
+  const [show,setShow]=useState(false)
+  const [limit,setLimit]=useState(12)
+  const {topic,mood,source,query}=filters
+  const filtered=items.filter(a=>(!topic||a.topic===topic)&&(!source||source===a.source)&&
+    (!mood||String(a.sentiment)===mood)&&matches(a,query))
+  const isFiltering=Boolean(topic||mood||source)
+  const hasFilters=isFiltering || query!==''
+  useEffect(()=>setLimit(12),[filters])
+  return <section className="card feed">
+    <div className="title">
+      <h2>{heading}<small>{filtered.length}</small></h2>
+      <div className="searchbox">
+        <label><Search size={16}/><input aria-label="Szukaj wiadomości" type="search" placeholder="Szukaj wiadomości…" value={query} onChange={e=>filter({...filters,query:e.target.value})}/></label>
+        <button className="icon" aria-label="Filtry" title="Filtry" aria-expanded={show||isFiltering} onClick={()=>{
+          if (isFiltering) {filter({...clear,query});setShow(false)}
+          else setShow(!show)
+        }}>{isFiltering?<X/>:<SlidersHorizontal/>}</button>
+      </div>
+    </div>
+    {(show||isFiltering) && <div className="filters">
+      <select aria-label="Temat" value={topic} onChange={e=>filter({...filters,topic:e.target.value})}>
+        <option value="">Wszystkie tematy</option>
+        {[...new Set([...pool,...items].map(a=>a.topic))].sort().map(t=><option key={t}>{t}</option>)}
+      </select>
+      <select aria-label="Źródło" value={source} onChange={e=>filter({...filters,source:e.target.value})}>
+        <option value="">Wszystkie źródła</option>
+        {[...new Set([...sources,...items.map(a=>a.source)])].sort().map(s=><option key={s}>{s}</option>)}
+      </select>
+      <select aria-label="Sentyment" value={mood} onChange={e=>filter({...filters,mood:e.target.value})}>
+        <option value="">Każdy sentyment</option>
+        {moods.map(m=><option key={m.value} value={m.value}>{m.name}</option>)}
+      </select>
+    </div>}
+    {!filtered.length && <div className="empty">
+      {hasFilters?<><p>Nie znaleziono dopasowań.</p><button className="secondary" onClick={()=>filter(clear)}>Wyczyść filtry</button></>:empty}
+    </div>}
+    {filtered.slice(0,limit).map(a=>{
+      const active=saved.some(x=>x.id===a.id)
+      return <div key={a.id} className="entry">
+        <button className="entry-body" onClick={()=>setArticle(a)}>
+          <Outlet name={a.source}/>
+          <span>
+            <span className="meta">
+              <strong>{a.source}</strong>
+              <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>{age(a.ts,now)}</time>
+              <span className="topic">{a.topic}</span>
+              <Mood value={a.sentiment}/>
+            </span>
+            <span className="headline">{a.title}</span>
+          </span>
+        </button>
+        <button className="save" aria-pressed={active} title={active?'Usuń z zapisanych':'Zapisz'} aria-label={(active?'Usuń z zapisanych • ':'Zapisz • ')+a.title} onClick={()=>save(a)}><Bookmark fill={active?'currentColor':'none'}/></button>
+      </div>
+    })}
+    {filtered.length>limit && <button className="more" onClick={()=>setLimit(limit+12)}>Pokaż więcej <ChevronDown size={16}/></button>}
+    {article && <Details {...props} article={article} set={setArticle}/>}
+  </section>
+}
+
+export function Keywords({words,set,focus=false}:{words:string[],set:(words:string[])=>void,focus?:boolean}) {
+  const [text,setText]=useState('')
+  const clean=text.trim()
+  const duplicate=words.some(w=>w.toLowerCase()===clean.toLowerCase())
+  return <section className="card keywords">
+    <h2>Obserwowane frazy</h2>
+    <p className="hint">Śledź publikacje zawierające wybrane słowa w tytule, opisie, źródle lub temacie.</p>
+    <form onSubmit={e=>{e.preventDefault();if(clean&&!duplicate){set([...words,clean]);setText('')}}}>
+      <input placeholder="Dodaj frazę…" aria-label="Nowa fraza" maxLength={70} value={text} onChange={e=>setText(e.target.value)} autoFocus={focus}/>
+      <button className="primary" aria-label="Dodaj frazę" disabled={!clean||duplicate}><Plus size={18}/></button>
+    </form>
+    {duplicate && <p className="hint">Już obserwujesz tę frazę.</p>}
+    <div className="chips">{words.map(w=><button key={w} aria-label={'Przestań obserwować '+w} onClick={()=>set(words.filter(x=>x!==w))}>{w}<X size={14}/></button>)}</div>
+  </section>
+}
