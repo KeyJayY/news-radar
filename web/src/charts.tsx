@@ -172,7 +172,7 @@ export function Tone({items,select}:{items:Article[],select:(value:string)=>void
       <div className="tone-list">{stats.map(s=><button key={s.name} onClick={()=>select(String(s.value))}
         onMouseEnter={()=>setHighlight(s.value)} onMouseLeave={()=>setHighlight(null)}
         onFocus={()=>setHighlight(s.value)} onBlur={()=>setHighlight(null)}>
-        <i style={{background:s.color}}/>{s.name}<b>{s.percent}%</b>
+        <i style={{background:s.color}}/><span>{s.name}</span><b>{s.percent}%</b>
       </button>)}</div>
     </div>
   </section>

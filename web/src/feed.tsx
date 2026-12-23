@@ -16,12 +16,12 @@ const marks: Record<string,[string,string,string?]> = {
 
 export function Outlet({name}:{name:string}) {
   const [label,background,color='#fff'] = marks[name] ?? [name.charAt(0),'#527284']
-  return <span aria-hidden className="outlet" data-mark={label} style={{background,color}}>{label}</span>
+  return <span aria-hidden className="outlet" data-mark={label} style={{background,color}}><span>{label}</span></span>
 }
 
 function Mood({value}:{value:number}) {
   const m=moods.find(m=>m.value===value)!
-  return <span className="mood"><i style={{background:m.color}}/>{m.name}</span>
+  return <span className="mood"><i style={{background:m.color}}/><span>{m.name}</span></span>
 }
 
 type ListProps = {
@@ -43,7 +43,7 @@ function Details({article, pool, saved, save, set}:ListProps & {article:Article,
   return <dialog ref={ref} aria-labelledby="headline" onCancel={()=>set()}
     onClick={e=>{if(e.target===e.currentTarget)set()}}>
     <div className="story">
-      <div className="title"><span className="by"><Outlet name={article.source}/>{article.source}</span>
+      <div className="title"><span className="by"><Outlet name={article.source}/><span>{article.source}</span></span>
         <button className="icon" aria-label="Zamknij" onClick={()=>set()}><X/></button></div>
       <h2 id="headline">{article.title}</h2>
       <div className="meta"><time>{new Date(article.ts*1000).toLocaleString('pl')}</time>
@@ -56,7 +56,7 @@ function Details({article, pool, saved, save, set}:ListProps & {article:Article,
       <h3>Podobne nagłówki w innych mediach</h3>
       {related.length===0 && <p className="hint">Nie znaleziono podobnych nagłówków.</p>}
       {related.map(a=><button key={a.id} className="related" onClick={()=>{set(a);ref.current?.scrollTo(0,0)}}>
-        <span className="by"><Outlet name={a.source}/>{a.source}<Mood value={a.sentiment}/></span>
+        <span className="by"><Outlet name={a.source}/><span>{a.source}</span><Mood value={a.sentiment}/></span>
         <span>{a.title} <ArrowUpRight size={14}/></span>
       </button>)}
     </div>
@@ -116,7 +116,7 @@ export function Feed(props:ListProps & {
           <span>
             <span className="meta">
               <span className="publisher">
-                <strong><Outlet name={a.source}/>{a.source}</strong>
+                <strong><Outlet name={a.source}/><span>{a.source}</span></strong>
                 <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>
                   {timeLabel(a.ts)}{new Date(a.ts*1000).toDateString()!==new Date(now*1000).toDateString()&&<small>{timeLabel(a.ts,true)}</small>}
                 </time>

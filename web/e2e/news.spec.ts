@@ -116,3 +116,38 @@ test('skip to stories and collapse filters without losing a selection', async({p
   await page.getByRole('button',{name:'Wyczyść filtry'}).click()
   await expect(publisher).toHaveValue('')
 })
+
+test('align headings, publisher marks and tone indicators across responsive layouts', async({page},info)=>{
+  const widths=info.project.name==='mobile'?[320,375,520,521,768,880]:[881,992,1010,1011,1100,1101,1440]
+  await page.evaluate(()=>document.fonts.ready)
+  await expect(page.locator('.overview')).toHaveCSS('border-bottom-style','solid')
+  await expect(page.locator('.overview')).toHaveCSS('border-bottom-width','1px')
+  for(const width of widths) {
+    await page.setViewportSize({width,height:940})
+    const deltas=await page.evaluate(()=>{
+      const center=(node:Element)=>{
+        const rect=node.getBoundingClientRect()
+        return rect.top+rect.height/2
+      }
+      const diff=(parent:Element,left:string,right:string)=>
+        Math.abs(center(parent.querySelector(left)!)-center(parent.querySelector(right)!))
+      const results:Record<string,number>={}
+      if(window.innerWidth>880) {
+        results.top=diff(document.body,'.history h2','.topics h2')
+        results.bottom=diff(document.body,'.feed h2','.tone h2')
+        results.search=diff(document.body,'.feed h2','.searchbox')
+      }
+      for(const row of document.querySelectorAll('.entry')) {
+        results.mark=Math.max(results.mark||0,diff(row,'.outlet','.publisher strong>span:last-child'))
+        if(window.innerWidth>720)
+          results.tone=Math.max(results.tone||0,diff(row,'.mood i','.mood span'))
+      }
+      results.overflow=Math.max(0,document.documentElement.scrollWidth-window.innerWidth)
+      return results
+    })
+    for(const [name,delta] of Object.entries(deltas))
+      expect(delta,name+' at '+width+'px').toBeLessThanOrEqual(0.5)
+  }
+  await page.locator('.entry-body').first().click()
+  await expect(page.locator('dialog .title')).toHaveCSS('border-bottom-style','solid')
+})

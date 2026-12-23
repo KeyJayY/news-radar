@@ -7,12 +7,16 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 | Command | Result | Coverage |
 | --- | --- | --- |
 | `make test` | 62/62 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 12/12 passed | Desktop and mobile Chrome layouts, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make e2e` | 14/14 passed | Desktop and mobile Chrome layouts, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
 | `terraform -chdir=infra test` | 2/2 passed | Project setup and service deployment using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
 The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
+
+### Layout regression checks
+
+The alignment tests cover 13 viewport widths from 320 to 1,440 CSS pixels, including 992 pixels and both sides of the two-column breakpoint. They compare the vertical centers of the headings in each row, publisher marks and names, and sentiment dots and labels. The tolerance is half a CSS pixel. They also check for horizontal overflow and verify that the overview and article dialog each use a single divider.
 
 ## First Google Cloud deployment
 
