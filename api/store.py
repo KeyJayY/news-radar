@@ -1,0 +1,122 @@
+import base64
+import json
+import os
+import sqlite3
+import time
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from functools import cached_property
+from pathlib import Path
+
+from .analysis import analyze
+
+WEEK = 7 * 86400
+LIMIT = 1500
+
+
+class LocalStore:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(exist_ok=True, parents=True)
+        with self.connect() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS article(id TEXT PRIMARY KEY, ts INTEGER, data TEXT)")
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=10)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def recent(self):
+        with self.connect() as db:
+            return [json.loads(r[0]) for r in db.execute(
+                "SELECT data FROM article WHERE ts>=? ORDER BY ts DESC,id LIMIT ?",
+                (time.time() - WEEK, LIMIT))]
+
+    def submit(self, items):
+        rows = [analyze(x) for x in items]
+        with self.connect() as db:
+            db.execute("DELETE FROM article WHERE ts<?", (time.time() - WEEK,))
+            before = db.total_changes
+            db.executemany("INSERT OR IGNORE INTO article VALUES (?,?,?)",
+                           [(r["id"], r["ts"], json.dumps(r, ensure_ascii=False)) for r in rows])
+            return db.total_changes - before
+
+    def report(self):
+        with self.connect() as db:
+            amounts = Counter(json.loads(r[0])["source"] for r in db.execute(
+                "SELECT data FROM article WHERE ts>=?", (time.time() - WEEK,)))
+        return {"engine": "SQLite", "counts": dict(amounts.most_common())}
+
+
+class CloudStore:
+    def __init__(self, project):
+        self.project = project
+
+    @cached_property
+    def articles(self):
+        from google.cloud import firestore
+        return firestore.Client(project=self.project).collection("articles")
+
+    @cached_property
+    def http(self):
+        import google.auth
+        from google.auth.transport.requests import AuthorizedSession
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        return AuthorizedSession(creds)
+
+    def post(self, url, data):
+        response = self.http.post(url, json=data, timeout=25)
+        response.raise_for_status()
+        return response.json()
+
+    def recent(self):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        query = self.articles.where(filter=FieldFilter("ts", ">=", int(time.time()) - WEEK))
+        return [{k: v for k, v in doc.to_dict().items() if k != "expires"}
+                for doc in query.order_by("ts", direction="DESCENDING").limit(LIMIT).stream()]
+
+    def submit(self, items):
+        messages = [{"data": base64.b64encode(json.dumps(items[i:i+25]).encode()).decode()}
+                    for i in range(0, len(items), 25)]
+        self.post(f"https://pubsub.googleapis.com/v1/projects/{self.project}/topics/news:publish",
+                  {"messages": messages})
+        return len(items)
+
+    def persist(self, items):
+        # Pub/Sub is at-least-once. Stable document IDs and COUNT DISTINCT keep retries idempotent.
+        batch = self.articles._client.batch()
+        rows = []
+        for item in items:
+            r = analyze(item)
+            batch.set(self.articles.document(r["id"]), {
+                **r, "expires": datetime.fromtimestamp(r["ts"] + WEEK, timezone.utc)})
+            rows.append({"insertId": r["id"], "json": {
+                "article_id": r["id"], "source": r["source"], "ts": r["ts"]}})
+        batch.commit()
+        data = self.post(f"https://bigquery.googleapis.com/bigquery/v2/projects/{self.project}"
+                         "/datasets/radar/tables/events/insertAll", {"rows": rows})
+        if data.get("insertErrors"):
+            raise RuntimeError("BigQuery odrzuciło wiersze")
+
+    def report(self):
+        query = """SELECT source, COUNT(DISTINCT article_id) AS n FROM radar.events
+                   WHERE ts >= UNIX_SECONDS(CURRENT_TIMESTAMP()) - 604800
+                   GROUP BY source ORDER BY n DESC"""
+        result = self.post(f"https://bigquery.googleapis.com/bigquery/v2/projects/{self.project}/queries",
+                           {"query": query, "useLegacySql": False, "location": os.environ["REGION"],
+                            "maximumBytesBilled": "20971520", "timeoutMs": 15000})
+        if not result.get("jobComplete"):
+            raise TimeoutError("Raport w toku")
+        return {"engine": "BigQuery", "counts": {r["f"][0]["v"]: int(r["f"][1]["v"])
+                                               for r in result.get("rows", [])}}
+
+
+def open_store():
+    project = os.getenv("RADAR_PROJECT")
+    return CloudStore(project) if project else LocalStore(os.getenv("RADAR_DB", ".local/news.sqlite"))
+
