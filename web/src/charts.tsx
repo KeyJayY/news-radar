@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Outlet} from './feed'
-import {ArrowUpDown, Info} from 'lucide-react'
+import {ArrowDown, ArrowUpDown, Info} from 'lucide-react'
 import {buckets, moods, palette, timeLabel, type Article, type ranking} from './data'
 
 type Series = {items: Article[], ranks: ReturnType<typeof ranking>, now:number, hours:number}
@@ -44,7 +44,16 @@ export function History({items, ranks, now, hours}: Series) {
   const at = point === null ? null : Math.min(n-1,point)
   return <section className="card history">
     <div className="title"><h2>Rytm publikacji</h2>
-      <span className="total"><b>{items.length}</b> {countLabel(items.length)}</span></div>
+      <button className="total" title="Do wiadomości" aria-label={'Do wiadomości, '+items.length+' '+countLabel(items.length)}
+        onClick={()=>{
+          const feed=document.getElementById('news')
+          feed?.focus({preventScroll:true})
+          feed?.scrollIntoView()
+        }}>
+        <b>{items.length}</b>
+        <span>{countLabel(items.length)}</span>
+        <span className="jump">Do wiadomości <ArrowDown size={13}/></span>
+      </button></div>
     <div className="legend">
       {series.map(s => <button key={s.name} aria-pressed={!hidden.includes(s.name)}
         onClick={() => setHidden(hidden.includes(s.name) ? hidden.filter(h=>h!==s.name) :

@@ -70,26 +70,24 @@ export function Feed(props:ListProps & {
 }) {
   const {items,heading,saved,save,now,pool,filters,filter,sources,empty}=props
   const [article,setArticle]=useState<Article>()
-  const [show,setShow]=useState(false)
+  const [show,setShow]=useState(Boolean(filters.topic||filters.source||filters.mood))
   const [limit,setLimit]=useState(12)
   const {topic,mood,source,query}=filters
   const filtered=items.filter(a=>(!topic||a.topic===topic)&&(!source||source===a.source)&&
     (!mood||String(a.sentiment)===mood)&&matches(a,query))
-  const isFiltering=Boolean(topic||mood||source)
-  const hasFilters=isFiltering || query!==''
+  const selected=[source,topic,moods.find(m=>String(m.value)===mood)?.name].filter(Boolean)
+  const hasFilters=selected.length>0 || query!==''
   useEffect(()=>setLimit(12),[filters])
-  return <section className="card feed">
+  return <section className="card feed" id="news" tabIndex={-1} aria-labelledby="feed-title">
     <div className="title">
-      <h2>{heading}<small>{filtered.length}</small></h2>
+      <h2 id="feed-title">{heading}<small>{filtered.length}</small></h2>
       <div className="searchbox">
         <label><Search size={16}/><input aria-label="Szukaj wiadomości" type="search" placeholder="Szukaj…" value={query} onChange={e=>filter({...filters,query:e.target.value})}/></label>
-        <button className="icon" aria-label="Filtry" title="Filtry" aria-expanded={show||isFiltering} onClick={()=>{
-          if (isFiltering) {filter({...clear,query});setShow(false)}
-          else setShow(!show)
-        }}>{isFiltering?<X/>:<SlidersHorizontal/>}</button>
+        <button className="icon" aria-label="Filtry" title="Filtry" aria-controls="filters"
+          aria-expanded={show} onClick={()=>setShow(!show)}><SlidersHorizontal/></button>
       </div>
     </div>
-    {(show||isFiltering) && <div className="filters">
+    <div id="filters" className="filters" hidden={!show}>
       <select aria-label="Temat" value={topic} onChange={e=>filter({...filters,topic:e.target.value})}>
         <option value="">Wszystkie tematy</option>
         {[...new Set([...pool,...items].map(a=>a.topic))].sort().map(t=><option key={t}>{t}</option>)}
@@ -102,24 +100,32 @@ export function Feed(props:ListProps & {
         <option value="">Każdy sentyment</option>
         {moods.map(m=><option key={m.value} value={m.value}>{m.name}</option>)}
       </select>
+    </div>
+    {selected.length>0 && filtered.length>0 && <div className="selection">
+      <span>{selected.join(' · ')}</span>
+      <button onClick={()=>filter({...clear,query})}>Wyczyść filtry <X size={14}/></button>
     </div>}
     {!filtered.length && <div className="empty">
       {hasFilters?<><p>Nie znaleziono dopasowań.</p><button className="secondary" onClick={()=>filter(clear)}>Wyczyść filtry</button></>:empty}
     </div>}
-    {filtered.slice(0,limit).map(a=>{
+    {filtered.slice(0,limit).map((a,i)=>{
+      const lead=i===0&&!hasFilters
       const active=saved.some(x=>x.id===a.id)
-      return <div key={a.id} className="entry">
+      return <div key={a.id} className={lead?"entry lead":"entry"}>
         <button className="entry-body" onClick={()=>setArticle(a)}>
           <span>
             <span className="meta">
-              <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>
-                {timeLabel(a.ts)}{new Date(a.ts*1000).toDateString()!==new Date(now*1000).toDateString()&&<small>{timeLabel(a.ts,true)}</small>}
-              </time>
-              <strong><Outlet name={a.source}/>{a.source}</strong>
+              <span className="publisher">
+                <strong><Outlet name={a.source}/>{a.source}</strong>
+                <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>
+                  {timeLabel(a.ts)}{new Date(a.ts*1000).toDateString()!==new Date(now*1000).toDateString()&&<small>{timeLabel(a.ts,true)}</small>}
+                </time>
+              </span>
               <span className="topic">{a.topic}</span>
               <Mood value={a.sentiment}/>
             </span>
             <span className="headline">{a.title}</span>
+            {lead && a.summary && a.summary!==a.title && <span className="standfirst">{a.summary}</span>}
           </span>
         </button>
         <button className="save" aria-pressed={active} title={active?'Usuń z zapisanych':'Zapisz'} aria-label={(active?'Usuń z zapisanych • ':'Zapisz • ')+a.title} onClick={()=>save(a)}><Bookmark fill={active?'currentColor':'none'}/></button>
