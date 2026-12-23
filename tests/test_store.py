@@ -69,8 +69,6 @@ def cloud(monkeypatch):
         db = store.CloudStore("news-test")
         db.http = Mock()
         db.http.post.return_value.json.return_value = {}
-        # Mirror Firestore's collection reference without creating an SDK connection.
-        client.return_value.collection.return_value._client = client.return_value
         yield db, client.return_value
 
 
