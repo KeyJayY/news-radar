@@ -16,10 +16,10 @@ News Radar zbiera artykuły z polskich kanałów RSS i Atom. Pokazuje, o czym pi
 
 ```mermaid
 flowchart LR
-    reader(["Czytelnik<br/>Osoba"]) -->|"Wyszukuje i obserwuje tematy"| radar["News Radar<br/>System analizy wiadomości"]
-    radar -->|"Pobiera nagłówki, opisy i adresy publikacji"| media["Portale informacyjne<br/>Zewnętrzne systemy redakcyjne"]
-    reader -->|"Otwiera pełny artykuł"| media
-    operator(["Operator projektu<br/>Osoba"]) -->|"Uruchamia środowisko i kończy pokaz"| radar
+    reader(["Reader<br/>Person"]) -->|"Searches for and follows topics"| radar["News Radar<br/>News analysis system"]
+    radar -->|"Fetches headlines, summaries and links"| media["News publishers<br/>External systems"]
+    reader -->|"Opens the original article"| media
+    operator(["Project operator<br/>Person"]) -->|"Starts and shuts down the demo"| radar
     classDef person fill:#183b59,color:#fff,stroke:#183b59
     classDef service fill:#116e61,color:#fff,stroke:#116e61
     classDef external fill:#465468,color:#fff,stroke:#465468
@@ -37,29 +37,29 @@ W modelu C4 kontener oznacza aplikację lub magazyn danych. Klient React działa
 
 ```mermaid
 flowchart TB
-    user(["Czytelnik"])
-    feeds["Portale informacyjne"]
+    user(["Reader"])
+    feeds["News publishers"]
     subgraph system["News Radar"]
-        ui["Aplikacja w przeglądarce<br/>React i TypeScript<br/>Filtry, wykresy i lista artykułów"]
-        prefs[("localStorage<br/>Obserwowane hasła i zakładki")]
-        timer["Cloud Scheduler<br/>Harmonogram importu"]
-        api["API i kolektor<br/>FastAPI na Cloud Run<br/>Udostępnia interfejs i pobiera publikacje"]
-        queue["Pub/Sub · news<br/>Temat z subskrypcją push"]
-        worker["Proces analizy<br/>FastAPI na Cloud Run<br/>Wyznacza temat i sentyment"]
-        db[("Firestore · articles<br/>Artykuły i wyniki analizy")]
-        bq[("BigQuery · radar.events<br/>Dane do raportu źródeł")]
-        ui <-->|"Odczyt i zapis ustawień"| prefs
+        ui["Web application<br/>React and TypeScript<br/>Filters, charts and news feed"]
+        prefs[("localStorage<br/>Watchlist and bookmarks")]
+        timer["Cloud Scheduler<br/>Import schedule"]
+        api["API and feed collector<br/>FastAPI on Cloud Run<br/>Serves the UI and fetches articles"]
+        queue["Pub/Sub · news<br/>Topic with a push subscription"]
+        worker["Analysis worker<br/>FastAPI on Cloud Run<br/>Classifies topics and sentiment"]
+        db[("Firestore · articles<br/>Articles and analysis results")]
+        bq[("BigQuery · radar.events<br/>Source report data")]
+        ui <-->|"Reads and saves preferences"| prefs
         ui -->|"HTTPS · JSON"| api
-        timer -->|"Co 15 min · HTTPS z OIDC"| api
-        api -->|"Publikuje partie do 25 wpisów"| queue
-        queue -->|"Push HTTPS z OIDC"| worker
-        worker -->|"Zapis dokumentów"| db
-        worker -->|"Dopisanie wierszy"| bq
-        api -->|"Pobranie listy"| db
-        api -->|"Raport na żądanie · SQL"| bq
+        timer -->|"Every 15 min · HTTPS with OIDC"| api
+        api -->|"Publishes up to 25 articles per batch"| queue
+        queue -->|"HTTPS push with OIDC"| worker
+        worker -->|"Writes documents"| db
+        worker -->|"Appends rows"| bq
+        api -->|"Reads articles"| db
+        api -->|"On-demand report · SQL"| bq
     end
-    user -->|"Korzysta z panelu"| ui
-    api -->|"HTTPS · RSS lub Atom"| feeds
+    user -->|"Uses the dashboard"| ui
+    api -->|"HTTPS · RSS or Atom"| feeds
 ```
 
 ### Dwa widoki tych samych publikacji
@@ -73,40 +73,40 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    web["Aplikacja React"]
+    web["React application"]
     scheduler["Cloud Scheduler"]
-    feeds["Portale RSS i Atom"]
+    feeds["RSS and Atom feeds"]
     subgraph api["Cloud Run · API"]
-        read["Obsługa odczytu<br/>GET /api/news i GET /api/report"]
-        demo["Generator demo<br/>Fikcyjne publikacje"]
-        collector["Kolektor<br/>POST /api/collect"]
-        parser["Czytnik kanałów<br/>httpx i feedparser"]
-        adapter["Adapter danych API<br/>Odczyt i publikacja partii"]
-        read -->|"Tryb demo"| demo
-        read -->|"Dane rzeczywiste"| adapter
-        collector -->|"Zleca pobranie"| parser
-        collector -->|"Przekazuje nowe wpisy"| adapter
+        read["Query handlers<br/>GET /api/news and GET /api/report"]
+        demo["Demo data generator<br/>Synthetic articles"]
+        collector["Feed collector<br/>POST /api/collect"]
+        parser["Feed parser<br/>httpx and feedparser"]
+        adapter["API data adapter<br/>Reads data and publishes batches"]
+        read -->|"Demo mode"| demo
+        read -->|"Live data"| adapter
+        collector -->|"Requests feeds"| parser
+        collector -->|"Passes new articles"| adapter
     end
     topic["Pub/Sub · news"]
-    subgraph worker["Cloud Run · proces analizy"]
-        push["Odbiorca push<br/>POST /api/push"]
-        sink["Adapter zapisu<br/>CloudStore.persist"]
-        analyzer["Analizator<br/>Reguły słownikowe"]
-        push -->|"Przekazuje zdekodowaną partię"| sink
-        sink -->|"Wywołuje analyze dla każdego wpisu"| analyzer
+    subgraph worker["Cloud Run · Analysis worker"]
+        push["Push handler<br/>POST /api/push"]
+        sink["Storage adapter<br/>CloudStore.persist"]
+        analyzer["Article analyzer<br/>Keyword rules"]
+        push -->|"Passes the decoded batch"| sink
+        sink -->|"Calls analyze for each article"| analyzer
     end
     db[("Firestore")]
     bq[("BigQuery")]
     web --> read
-    web -->|"Ręczne odświeżenie"| collector
+    web -->|"Manual refresh"| collector
     scheduler --> collector
     parser -->|"HTTPS GET"| feeds
-    adapter -->|"Publikuje"| topic
+    adapter -->|"Publishes"| topic
     topic --> push
-    adapter -->|"Odczyt"| db
-    adapter -->|"Agregacja"| bq
-    sink -->|"Zapis dokumentów"| db
-    sink -->|"Zapis zdarzeń"| bq
+    adapter -->|"Reads"| db
+    adapter -->|"Aggregates"| bq
+    sink -->|"Writes documents"| db
+    sink -->|"Writes events"| bq
 ```
 
 [Obsługa żądań](../api/main.py) koordynuje pracę komponentów. [Czytnik i analizator](../api/analysis.py) oczyszczają tytuł i opis z HTML, usuwają parametry śledzące z adresu i przypisują kategorię. Trafienie słowa w tytule daje więcej punktów niż w opisie. Przy braku dopasowań artykuł trafia do kategorii „Kraj”.
@@ -155,14 +155,14 @@ classDiagram
     class BigQuery {
         <<storage>>
     }
-    StoreModule ..> LocalStore : tworzy lokalnie
-    StoreModule ..> CloudStore : tworzy na GCP
+    StoreModule ..> LocalStore : creates locally
+    StoreModule ..> CloudStore : creates on GCP
     LocalStore ..> AnalysisModule : submit
     LocalStore --> SQLite : article
     CloudStore ..> AnalysisModule : persist
     CloudStore --> PubSub : submit
-    CloudStore --> Firestore : recent i persist
-    CloudStore --> BigQuery : report i persist
+    CloudStore --> Firestore : recent and persist
+    CloudStore --> BigQuery : report and persist
 ```
 
 | Operacja | Lokalnie | GCP |
@@ -178,40 +178,40 @@ classDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant S as Scheduler
+    participant S as Cloud Scheduler
     participant A as API
-    participant R as Portale
+    participant R as Publishers
     participant P as Pub/Sub
-    participant W as Proces analizy
+    participant W as Analysis worker
     participant F as Firestore
     participant B as BigQuery
-    participant U as Panel
+    participant U as Dashboard
     S->>A: POST /api/collect
-    A->>R: Pobierz kanały
-    R-->>A: RSS lub Atom
-    A->>F: Pobierz ostatnio widziane adresy
-    F-->>A: Lista artykułów
-    opt Są nowe wpisy
-        A->>P: Opublikuj partie artykułów
-        P-->>A: Potwierdzenie publikacji
+    A->>R: Fetch feeds
+    R-->>A: RSS or Atom
+    A->>F: Request recently seen URLs
+    F-->>A: Recent articles
+    opt New articles found
+        A->>P: Publish article batches
+        P-->>A: Acknowledge publication
     end
-    A-->>S: Wynik pobierania
-    loop Dla każdej opublikowanej partii
+    A-->>S: Import result
+    loop For each published batch
         P->>W: POST /api/push
-        W->>W: Oblicz identyfikator, temat i sentyment
-        W->>F: Zapisz dokumenty według identyfikatora
-        W->>B: Dopisz dane do raportu
-        alt Oba zapisy zakończone
+        W->>W: Generate ID and classify topic and sentiment
+        W->>F: Write documents by ID
+        W->>B: Append rows for the source report
+        alt Both writes succeed
             W-->>P: HTTP 2xx
-        else Błąd zapisu
-            W-->>P: Odpowiedź błędu
-            P->>W: Dostarcz partię ponownie
+        else A write fails
+            W-->>P: Error response
+            P->>W: Redeliver batch
         end
     end
     U->>A: GET /api/news
-    A->>F: Odczytaj najnowsze artykuły
-    F-->>A: Dokumenty
-    A-->>U: JSON z wynikami analizy
+    A->>F: Fetch latest articles
+    F-->>A: Article documents
+    A-->>U: Analysis results as JSON
 ```
 
 **Kiedy widać wynik?** Przyjęcie partii przez Pub/Sub kończy etap publikacji. Artykuł będzie widoczny po zapisie do Firestore i odświeżeniu panelu. Obie operacje mogą się zakończyć jeszcze przed odpowiedzią kolektora albo później.
@@ -223,42 +223,42 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    subgraph computer["Komputer operatora"]
-        browser["Przeglądarka"]
-        proxy["Lokalne proxy gcloud"]
-        tf["Terraform i skrypty Make"]
-        browser -->|"HTTP localhost"| proxy
+    subgraph computer["Operator workstation"]
+        browser["Browser"]
+        proxy["Local gcloud proxy"]
+        tf["Terraform and Make"]
+        browser -->|"HTTP over localhost"| proxy
     end
-    subgraph project["Projekt Google Cloud utworzony na potrzeby pokazu"]
-        subgraph build["Budowanie obrazu"]
-            staging[("Cloud Storage<br/>Pliki do budowy")]
+    subgraph project["Temporary Google Cloud project"]
+        subgraph build["Image build"]
+            staging[("Cloud Storage<br/>Source archive")]
             builder["Cloud Build"]
-            registry[("Artifact Registry<br/>Obraz aplikacji")]
-            builder -->|"Pobiera kod"| staging
-            builder -->|"Publikuje obraz"| registry
+            registry[("Artifact Registry<br/>Application image")]
+            builder -->|"Fetches source"| staging
+            builder -->|"Pushes image"| registry
         end
-        subgraph runtime["Środowisko aplikacji"]
-            api["Cloud Run · API<br/>Prywatny dostęp"]
-            worker["Cloud Run · proces analizy<br/>Prywatny dostęp"]
+        subgraph runtime["Application runtime"]
+            api["Cloud Run · API<br/>Private access"]
+            worker["Cloud Run · Analysis worker<br/>Private access"]
             scheduler["Cloud Scheduler"]
             queue["Pub/Sub"]
             firestore[("Firestore")]
             bigquery[("BigQuery")]
             scheduler -->|"OIDC"| api
-            api -->|"Publikacja"| queue
+            api -->|"Publishes"| queue
             queue -->|"OIDC"| worker
-            api -->|"Odczyt"| firestore
-            api -->|"Odczyt"| bigquery
-            worker -->|"Zapis"| firestore
-            worker -->|"Zapis"| bigquery
+            api -->|"Reads"| firestore
+            api -->|"Reads"| bigquery
+            worker -->|"Writes"| firestore
+            worker -->|"Writes"| bigquery
         end
-        registry -.->|"Ten sam obraz"| api
-        registry -.->|"Ten sam obraz"| worker
+        registry -.->|"Shared image"| api
+        registry -.->|"Shared image"| worker
     end
-    tf -->|"Przesyła źródła"| staging
-    tf -->|"Zleca budowę"| builder
-    tf -.->|"Tworzy i usuwa zasoby"| runtime
-    proxy -->|"HTTPS z tożsamością operatora"| api
+    tf -->|"Uploads source"| staging
+    tf -->|"Starts build"| builder
+    tf -.->|"Creates and destroys resources"| runtime
+    proxy -->|"HTTPS with operator credentials"| api
 ```
 
 - **Lokalnie** polecenie `make dev` uruchamia aplikację z SQLite. Generator z [api/demo.py](../api/demo.py) przygotowuje przykładowe dane w pamięci, oddzielnie od zaimportowanych wiadomości.
