@@ -9,7 +9,7 @@ const captions = [
   'The API handles dashboard requests and scheduled imports. The worker processes batches from Pub/Sub.',
   'CloudStore checks article IDs in Firestore before publishing new items. LocalStore deduplicates during insertion.',
   'If a write fails, Pub/Sub delivers the batch again. Each article keeps its original ID.',
-  'Two private Cloud Run services share one container image. Terraform manages the project.'
+  'The optional public reader shares an image with the private API and worker. Terraform manages the project.'
 ]
 
 async function build(){

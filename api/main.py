@@ -1,4 +1,4 @@
-"""News Radar HTTP services. Cloud Run IAM authorizes both services before FastAPI."""
+"""News Radar HTTP services. Cloud Run IAM protects the API and worker."""
 import base64
 import hashlib
 import json
@@ -75,8 +75,11 @@ class Push(BaseModel):
 
 
 def create_app(store=None, role=None):
-    store = store or open_store()
     role = role or os.getenv("ROLE", "api")
+    if role == "reader":
+        from .reader import create_reader
+        return create_reader(os.environ["API_ORIGIN"], WEB)
+    store = store or open_store()
     cloud = isinstance(store, CloudStore)
     collector = Collector(store)
 

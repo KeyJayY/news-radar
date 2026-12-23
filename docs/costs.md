@@ -28,6 +28,10 @@ Each scenario runs all 96 imports. A visible tab polls every 90 seconds. Assume 
 
 The daily estimate includes a $0.01 planning allowance for TTL, streaming, storage and other small charges. It assumes unused free quotas for compute, messaging, scheduling and queries. A month of continuous viewing at these rates would cost roughly $1.50 with caching or $15.30 with a full reload every time.
 
+## Public access
+
+The estimates above cover private use. The optional public reader adds one scale-to-zero Cloud Run service with one CPU, 512 MiB of memory and a maximum of one instance. It reuses news responses for 30 seconds and reports for five minutes per instance. Public traffic still consumes requests, compute time and outbound bandwidth. Anyone can load the page. A shared URL can generate more traffic than a single private tab. Instance limits do not enforce a fixed spending cap.
+
 ## How to check the estimate
 
 - **[Firestore Standard](https://cloud.google.com/firestore/pricing)** uses regional prices. Select Belgium in the location picker. [Regional rates](https://techjacksolutions.com/mobile-tools/mobile-backends/firestore-pricing/) per 100,000 operations are $0.033 for reads, $0.099 for writes and $0.011 for deletes. The default database receives 50,000 free reads and 20,000 free writes daily. The collector checks up to 8 feeds × 25 candidate IDs × 96 runs = 19,200 documents. With all new articles, 768 batch metadata writes bring the daily total to 19,968 writes before retries. TTL deletes have no free quota. Expiring 19,200 documents costs about $0.0021.

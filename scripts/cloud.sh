@@ -42,15 +42,18 @@ case "$1" in
     account="$(gcloud billing accounts describe "$TF_VAR_billing_account" --format='value(displayName,open)')"
     printf 'Konto rozliczeniowe: %s\n' "$account"
     [[ "$account" == *True || "$account" == *true ]] || exit 1
-    # A new project's IAM grants may not have reached Artifact Registry yet.
-    bootstrap_log="$(mktemp "$CLOUDSDK_CONFIG/bootstrap.XXXXXX")"
-    if ! tf apply -input=false -auto-approve -no-color -var="image=$image" 2>&1 | tee "$bootstrap_log"; then
-      if ! grep -q 'artifactregistry.repositories.create.*denied' "$bootstrap_log"; then
-        exit 1
+    # Never bootstrap a new service role with an old image.
+    if [[ -z "$image" ]]; then
+      # A new project's IAM grants may not have reached Artifact Registry yet.
+      bootstrap_log="$(mktemp "$CLOUDSDK_CONFIG/bootstrap.XXXXXX")"
+      if ! tf apply -input=false -auto-approve -no-color -var="image=$image" 2>&1 | tee "$bootstrap_log"; then
+        if ! grep -q 'artifactregistry.repositories.create.*denied' "$bootstrap_log"; then
+          exit 1
+        fi
+        echo "Ponawiam przygotowanie repozytorium po propagacji uprawnień Google Cloud."
+        sleep 35
+        tf apply -input=false -auto-approve -var="image=$image"
       fi
-      echo "Ponawiam przygotowanie repozytorium po propagacji uprawnień Google Cloud."
-      sleep 35
-      tf apply -input=false -auto-approve -var="image=$image"
     fi
     project="$(out project_id)"
     region="$(out region)"

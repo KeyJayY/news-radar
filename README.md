@@ -49,18 +49,24 @@ The deployment script uses a separate CLI profile in `.local/gcloud`. It also de
 
 1. Copy `.env.example` to `.env` on first use. Enter your Google account email, billing account ID and optional organization ID. Check the balance and expiration date under **Billing → Credits**.
 2. Run `make login` and choose the matching Google account in the browser. Run `make plan` to preview the first stage.
-3. Run `make up`. Terraform creates the project, enables APIs and provisions the image registry. After Cloud Build publishes the image, Terraform deploys two Cloud Run services, a Pub/Sub subscription and a scheduled job.
+3. Run `make up`. Terraform creates the project, enables APIs and provisions the image registry. After Cloud Build publishes the image, Terraform deploys the private API, worker, Pub/Sub subscription and scheduled job. The optional public dashboard runs as a third Cloud Run service.
 4. Run `make cloud-test`. The test checks that anonymous requests are denied, invokes the actual Cloud Scheduler job and compares results from Firestore and BigQuery.
 5. Run `make proxy` and open the [private dashboard](http://127.0.0.1:8081/). Press Ctrl+C to stop the proxy. The import schedule remains active.
 6. **Run `make down` after the demo.** Terraform deletes the database together with its time-to-live policy. When teardown finishes, `terraform -chdir=infra state list` should return no resources.
 
 If a build or deployment fails, run `make down` to remove partial resources or fix the problem and retry `make up` from the same directory.
 
+### Public read-only dashboard
+
+Set `TF_VAR_public_dashboard=true` in the local `.env` and run `make up`. Open the HTTPS address from `terraform -chdir=infra output -raw public_url` directly in any browser. Visitors can read the news, view reports and use Demo mode. The refresh button reloads existing data. The [reader](api/reader.py) serves the frontend and accepts only news and report queries. It caches the two responses separately for 30 seconds and five minutes. The browser stores bookmarks and keyword preferences locally for each origin.
+
+The API and worker still require IAM. Use `make proxy` to trigger an import manually. Set `TF_VAR_public_dashboard=false` and run `make up` to remove public access while keeping the private services. Use `make down` for full cleanup.
+
 ### Services and cost controls
 
 | Service | Role and limits |
 | --- | --- |
-| Cloud Run | Hosts the API with the web client and a separate analysis worker. Both require IAM authentication. Each service runs with 0–1 instances, 1 CPU and 512 MiB of memory. |
+| Cloud Run | Hosts the API with the web client and a separate analysis worker. Both require IAM authentication. The optional reader accepts anonymous HTTPS requests. Each service runs with 0–1 instances, 1 CPU and 512 MiB of memory. |
 | Cloud Scheduler | Triggers one import every 15 minutes using OIDC. |
 | Pub/Sub | Delivers batches of up to 25 articles. Retries failed deliveries and retains messages for one hour. |
 | Firestore | Stores articles with an expiration time seven days after publication. TTL deletion runs asynchronously. |

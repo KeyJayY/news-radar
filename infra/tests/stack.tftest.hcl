@@ -72,3 +72,23 @@ run "deploy" {
     error_message = "OIDC uses the base URI, while requests must target the correct handler."
   }
 }
+
+run "publish" {
+  command = apply
+  variables {
+    image            = "europe-west1-docker.pkg.dev/news-radar-abcdef123456/radar/news:demo"
+    public_dashboard = true
+  }
+  assert {
+    condition = (
+      google_cloud_run_v2_service.reader[0].invoker_iam_disabled &&
+      google_cloud_run_v2_service.reader[0].scaling[0].max_instance_count == 1 &&
+      google_cloud_run_v2_service.reader[0].scaling[0].min_instance_count == 0 &&
+      alltrue([for app in google_cloud_run_v2_service.app : !app.invoker_iam_disabled]) &&
+      google_cloud_run_v2_service_iam_member.reader[0].name == "news-api" &&
+      google_cloud_run_v2_service_iam_member.reader[0].role == "roles/run.invoker" &&
+      output.public_url == google_cloud_run_v2_service.reader[0].uri
+    )
+    error_message = "Only the optional read-only service may allow anonymous users."
+  }
+}

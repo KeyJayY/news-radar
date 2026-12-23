@@ -151,3 +151,18 @@ test('align headings, publisher marks and tone indicators across responsive layo
   await page.locator('.entry-body').first().click()
   await expect(page.locator('dialog .title')).toHaveCSS('border-bottom-style','solid')
 })
+
+test('public refresh only reads existing data', async({page})=>{
+  const methods:string[]=[]
+  await page.route('**/api/**',async route=>{
+    const req=route.request()
+    methods.push(req.method())
+    const response=await route.fetch()
+    await route.fulfill({json:{...await response.json(),readOnly:true}})
+  })
+  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await expect(page.getByText('Czekamy na pierwsze publikacje')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Pobierz wiadomości'})).toHaveCount(0)
+  await Promise.all([page.waitForResponse('**/api/news?demo=false'),page.getByLabel('Odśwież',{exact:true}).click()])
+  expect(methods).toEqual(['GET','GET'])
+})

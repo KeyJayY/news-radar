@@ -4,7 +4,7 @@
 
 1. Run `make up` early. Project creation, API activation, image builds and IAM propagation take several minutes.
 2. Run `make cloud-test` at least once before presenting. The [first scheduled job in a region](https://docs.cloud.google.com/scheduler/docs/schedule-run-cron-job) may take up to five minutes to start. Leave at least one minute between imports.
-3. Run `make proxy`. Open the [live dashboard](http://127.0.0.1:8081/) and [demo dashboard](http://127.0.0.1:8081/?demo=true) in separate tabs.
+3. If the optional public dashboard is enabled, share the URL from `make status` under `public_url`. For operator controls, run `make proxy`. Open the [live dashboard](http://127.0.0.1:8081/) and [demo dashboard](http://127.0.0.1:8081/?demo=true) in separate tabs.
 4. Use `make status` to find the project ID. Select that project in Google Cloud Console. Open the [offline diagram viewer](diagramy.html) at **C2 · Containers**.
 
 ## Walkthrough
@@ -16,7 +16,7 @@
 | 1:25–2:10 | Show the container diagram and the RSS import sequence. | Cloud Scheduler calls the API every 15 minutes. The collector publishes batches to Pub/Sub. A private worker writes results to Firestore and BigQuery. |
 | 2:10–3:20 | Run `make cloud-test`. Show the Cloud Run logs for `news-api` and `news-worker`, then refresh Live mode. | The test triggers the real scheduler. Compare the document count with the query result. Importing the same URL again should leave the unique article count unchanged. |
 | 3:20–4:20 | Load the source report, follow a link to the original article and inspect a chart interval. | Firestore supplies recent articles. BigQuery aggregates a full week of data. The report and dashboard can cover different time windows. |
-| 4:20–5:00 | Show the [Cloud Run configuration](../infra/run.tf), stop the proxy and start `make down`. | Both services scale to zero between requests. The scheduler still triggers the API, so the final step removes the project. Allow extra time for cleanup. |
+| 4:20–5:00 | Show the [Cloud Run configuration](../infra/run.tf), stop the proxy and start `make down`. | All services scale to zero between requests. The scheduler still triggers the API, so the final step removes the project. Allow extra time for cleanup. |
 
 **Before leaving**, run `terraform -chdir=infra state list`. It should return an empty list. Google Cloud may still show the project as pending deletion.
 
@@ -28,6 +28,6 @@
 
 **What if BigQuery fails after Firestore succeeds?** The worker returns an error and Pub/Sub retries the batch. If the message expires before delivery succeeds, the stores may disagree. A production deployment could add a dead-letter topic and a reconciliation job.
 
-**Who can access the dashboard?** Cloud Run checks invocation permissions. The operator connects through a local authenticated proxy. Cloud Scheduler and Pub/Sub use separate service accounts.
+**Who can access the dashboard?** The optional public reader serves news and reports to anyone with the URL. Cloud Run checks invocation permissions for the API and worker. The operator connects through a local authenticated proxy. Cloud Scheduler and Pub/Sub use separate service accounts.
 
 **What if there is no internet connection?** Run `make setup` before class. Then use `make demo` and open the [local demo](http://127.0.0.1:8080/?demo=true). Show the [recorded cloud test results](testy.md) separately.

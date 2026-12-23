@@ -6,10 +6,10 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 62/62 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 14/14 passed | Desktop and mobile Chrome layouts, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 65/65 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 16/16 passed | Desktop and mobile Chrome layouts, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
-| `terraform -chdir=infra test` | 2/2 passed | Project setup and service deployment using mock providers |
+| `terraform -chdir=infra test` | 3/3 passed | Project setup, private deployment and optional public reader using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
 The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
@@ -58,3 +58,7 @@ The [offline viewer](diagramy.html) uses the six Mermaid blocks in the [architec
 npm install --prefix .local mermaid@11
 node scripts/diagrams.cjs
 ```
+
+## Public reader verification
+
+An anonymous Chrome session opened the Cloud Run URL directly and loaded the live dashboard, source report and article details. The first successful public snapshot contained 113 articles from six publishers. The private API returned HTTP 403 to anonymous users. The public service rejected POST requests to both import and push paths with HTTP 405. A conditional request returned HTTP 304. The first requests briefly returned HTTP 502 while the new service identity received access to the private API.

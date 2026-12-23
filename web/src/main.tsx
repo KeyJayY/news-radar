@@ -103,6 +103,7 @@ function App() {
     filter(clear)
   }
 
+  const canCollect=Boolean(data && !data.readOnly && !demo)
   const saved=allSaved.filter(a=>a.id.startsWith('demo-')===demo)
   function save(a:Article) {
     const next=allSaved.some(x=>x.id===a.id)?allSaved.filter(x=>x.id!==a.id):[a,...allSaved]
@@ -136,8 +137,8 @@ function App() {
         <div className="modes" aria-label="Tryb danych">
           <button aria-pressed={!demo} disabled={busy} onClick={()=>switchMode(false)}><i/>Live</button>
           <button aria-pressed={demo} disabled={busy} onClick={()=>switchMode(true)}>Demo</button>
-          <button aria-label="Odśwież" className="icon refresh" title={demo?'Odśwież podgląd':'Pobierz wiadomości z RSS'} disabled={busy}
-            onClick={demo?load:collect}><RefreshCw className={busy?'spin':''}/></button>
+          <button aria-label="Odśwież" className="icon refresh" title={canCollect?'Pobierz wiadomości z RSS':'Odśwież podgląd'} disabled={busy}
+            onClick={canCollect?collect:load}><RefreshCw className={busy?'spin':''}/></button>
         </div>
       </div>
       <div className="sections">
@@ -158,8 +159,8 @@ function App() {
       {data && pool.length===0 && tab!==3 && !demo && <div className="card welcome">
         <img src="/radar.svg" alt="" width="50"/>
         <h2>Czekamy na pierwsze publikacje</h2>
-        <p>Uruchom pobieranie z kanałów RSS lub poznaj panel na przykładowych danych.</p>
-        <div className="actions"><button className="primary" disabled={busy} onClick={collect}>{busy?'Pobieranie…':'Pobierz wiadomości'}</button>
+        <p>{canCollect?'Uruchom pobieranie z kanałów RSS lub poznaj panel na przykładowych danych.':'Wiadomości są pobierane automatycznie co 15 minut.'}</p>
+        <div className="actions">{canCollect && <button className="primary" disabled={busy} onClick={collect}>{busy?'Pobieranie…':'Pobierz wiadomości'}</button>}
         <button className="secondary" disabled={busy} onClick={()=>switchMode(true)}>Pokaż demo</button></div>
       </div>}
       {((data&&pool.length>0)||tab===3) && <>

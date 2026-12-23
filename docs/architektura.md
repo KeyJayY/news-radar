@@ -35,7 +35,7 @@ During a classroom demo, one person can act as both the reader and the operator.
 <a id="c2"></a>
 ## C2 · Containers
 
-In the C4 model, a container represents an application or a data store. The React client runs in the browser. The FastAPI service delivers the client files and handles API requests.
+In the C4 model, a container represents an application or a data store. The React client runs in the browser. The optional public reader serves the React files and forwards two specific GET requests to the private API with a Google ID token. The operator can also use the private UI to trigger imports.
 
 ```mermaid
 flowchart TB
@@ -51,7 +51,10 @@ flowchart TB
         db[("Firestore · articles<br/>Articles and analysis results")]
         bq[("BigQuery · radar.events<br/>Source report data")]
         ui <-->|"Reads and saves preferences"| prefs
-        ui -->|"HTTPS · JSON"| api
+        publicUI["Optional public reader<br/>FastAPI on Cloud Run"]
+        ui -->|"Public HTTPS"| publicUI
+        publicUI -->|"News and reports · OIDC"| api
+        ui -->|"Authenticated operator"| api
         timer -->|"Every 15 min · HTTPS with OIDC"| api
         api -->|"Publishes up to 25 articles per batch"| queue
         queue -->|"HTTPS push with OIDC"| worker
@@ -99,8 +102,11 @@ flowchart TB
     end
     db[("Firestore")]
     bq[("BigQuery")]
-    web --> read
-    web -->|"Manual refresh"| collector
+    publicUI["Public reader · optional<br/>30 s news and 5 min report caches"]
+    web -->|"Public access"| publicUI
+    publicUI -->|"Fixed GET routes · OIDC"| read
+    web -->|"Private access"| read
+    web -->|"Operator only"| collector
     scheduler --> collector
     parser -->|"HTTPS GET"| feeds
     adapter -->|"Publishes"| topic
@@ -231,6 +237,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
+    visitor["Public browser"]
     subgraph computer["Operator workstation"]
         browser["Browser"]
         proxy["Local gcloud proxy"]
@@ -246,6 +253,8 @@ flowchart TB
             builder -->|"Pushes image"| registry
         end
         subgraph runtime["Application runtime"]
+            publicUI["Cloud Run · Reader<br/>Optional public access"]
+            publicUI -->|"OIDC · GET only"| api
             api["Cloud Run · API<br/>Private access"]
             worker["Cloud Run · Analysis worker<br/>Private access"]
             scheduler["Cloud Scheduler"]
@@ -260,9 +269,11 @@ flowchart TB
             worker -->|"Writes"| firestore
             worker -->|"Writes"| bigquery
         end
+        registry -.->|"Shared image"| publicUI
         registry -.->|"Shared image"| api
         registry -.->|"Shared image"| worker
     end
+    visitor -->|"HTTPS"| publicUI
     tf -->|"Uploads source"| staging
     tf -->|"Starts build"| builder
     tf -.->|"Creates and destroys resources"| runtime

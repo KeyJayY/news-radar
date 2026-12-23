@@ -13,6 +13,7 @@ export type Snapshot = {
   articles: Article[]
   sources: string[]
   cloud: boolean
+  readOnly?: boolean
   demo: boolean
   updated: number
   errors: string[]
