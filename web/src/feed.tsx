@@ -1,26 +1,27 @@
 import {useEffect, useRef, useState} from 'react'
 import {ArrowUpRight, Bookmark, ChevronDown, ExternalLink, Plus, Search, SlidersHorizontal, X} from 'lucide-react'
-import {age, matches, moods, similar, type Article} from './data'
+import {timeLabel, matches, moods, similar, type Article} from './data'
 
+// Local monograms keep the reader usable offline and avoid tracking by publishers.
 const marks: Record<string,[string,string,string?]> = {
-  TVN24:['24','#3469d9'],
-  'Polsat News':['P','#ee8521'],
-  RMF24:['RMF','#fadc38','#151a23'],
-  Interia:['i','#df464d'],
-  "Spider's Web":['SW','#f2f2f2','#121316'],
-  Niebezpiecznik:['N!','#cf3938'],
-  Bankier:['B','#3063a2'],
-  'Nauka w Polsce':['N','#20968a'],
+  TVN24:['24','#174cac'],
+  'Polsat News':['P','#ea791a'],
+  RMF24:['RMF','#ffda1a','#152c71'],
+  Interia:['i','#df2b32'],
+  "Spider's Web":['SW','#1c1c1c'],
+  Niebezpiecznik:['N!','#bd262b'],
+  Bankier:['B','#165396'],
+  'Nauka w Polsce':['N','#137d78'],
 }
 
-function Outlet({name}:{name:string}) {
+export function Outlet({name}:{name:string}) {
   const [label,background,color='#fff'] = marks[name] ?? [name.charAt(0),'#527284']
-  return <span aria-hidden className="outlet" style={{background,color,fontSize:label.length>2?10:label.length===2?13:17}}>{label}</span>
+  return <span aria-hidden className="outlet" data-mark={label} style={{background,color}}>{label}</span>
 }
 
 function Mood({value}:{value:number}) {
   const m=moods.find(m=>m.value===value)!
-  return <span className="mood" style={{color:m.color}}><i style={{background:m.color}}/>{m.name}</span>
+  return <span className="mood"><i style={{background:m.color}}/>{m.name}</span>
 }
 
 type ListProps = {
@@ -109,11 +110,12 @@ export function Feed(props:ListProps & {
       const active=saved.some(x=>x.id===a.id)
       return <div key={a.id} className="entry">
         <button className="entry-body" onClick={()=>setArticle(a)}>
-          <Outlet name={a.source}/>
           <span>
             <span className="meta">
-              <strong>{a.source}</strong>
-              <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>{age(a.ts,now)}</time>
+              <time dateTime={new Date(a.ts*1000).toISOString()} title={new Date(a.ts*1000).toLocaleString('pl')}>
+                {timeLabel(a.ts)}{new Date(a.ts*1000).toDateString()!==new Date(now*1000).toDateString()&&<small>{timeLabel(a.ts,true)}</small>}
+              </time>
+              <strong><Outlet name={a.source}/>{a.source}</strong>
               <span className="topic">{a.topic}</span>
               <Mood value={a.sentiment}/>
             </span>

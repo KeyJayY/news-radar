@@ -16,20 +16,22 @@ export type Snapshot = {
   demo: boolean
   updated: number
   errors: string[]
+  errorDetails?: Record<string,string>
 }
 
-export const palette = ['#b3f55e', '#79b5ff', '#ad90fc', '#ffb765', '#55decb']
+export const palette = ['#df4526', '#eaae31', '#1d5862']
 export const moods = [
-  {value: 1, name: 'Pozytywny', color: palette[0]},
-  {value: 0, name: 'Neutralny', color: '#8198ba'},
-  {value: -1, name: 'Negatywny', color: '#ff8686'},
+  {value: 1, name: 'Pozytywny', color: palette[2]},
+  {value: 0, name: 'Neutralny', color: '#aaa79b'},
+  {value: -1, name: 'Negatywny', color: palette[0]},
 ]
 
 export function buckets(items: Article[], start: number, duration: number, n: number) {
   const values = Array<number>(n).fill(0)
   for (const item of items) {
     const index = Math.floor((item.ts - start) / duration * n)
-    if (index >= 0 && index < n) values[index]++
+    if (item.ts === start+duration) values[n-1]++
+    else if (index >= 0 && index < n) values[index]++
   }
   return values
 }
@@ -47,12 +49,6 @@ export function timeLabel(ts: number, day = false) {
   const date = new Date(ts * 1000)
   return day ? date.toLocaleDateString('pl', {month:'short', day:'numeric'}) :
     date.toLocaleTimeString('pl', {hour:'2-digit', minute:'2-digit'})
-}
-
-export function age(ts: number, now: number) {
-  const m = Math.floor((now - ts) / 60)
-  return m < 1 ? 'teraz' : m < 60 ? m + ' min temu' :
-    m < 1440 ? Math.floor(m / 60) + ' godz. temu' : timeLabel(ts, true)
 }
 
 export function matches(article: Article, query: string) {

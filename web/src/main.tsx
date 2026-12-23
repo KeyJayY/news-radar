@@ -1,16 +1,16 @@
 import {createRoot} from 'react-dom/client'
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {Bookmark, BookmarkCheck, Eye, LayoutDashboard, Newspaper, RefreshCw, X} from 'lucide-react'
-import '@fontsource-variable/inter'
+import {Bookmark, RefreshCw, X} from 'lucide-react'
+import '@fontsource-variable/archivo'
+import '@fontsource-variable/source-serif-4/standard.css'
+import '@fontsource-variable/source-serif-4/standard-italic.css'
+import '@fontsource/ibm-plex-mono/500.css'
 import {matches, ranking, timeLabel, type Article, type Snapshot} from './data'
 import {Feed, Keywords, clear, type Filters} from './feed'
 import {History, Report, Tone, Topics} from './charts'
 import './style.css'
 
-const tabs = [
-  ['Przegląd', LayoutDashboard], ['Wiadomości', Newspaper],
-  ['Obserwowane', Eye], ['Zapisane', Bookmark],
-] as const
+const tabs = ['Przegląd','Wiadomości','Obserwowane','Zapisane']
 
 function read<T>(key:string, fallback:T):T {
   try {
@@ -76,6 +76,7 @@ function App() {
     try {
       const res=await fetch('/api/collect',{method:'POST',signal:AbortSignal.timeout(60000)})
       if(res.status===429) {setNotice('Aktualizacja była przed chwilą. Spróbuj ponownie za moment.');return}
+      if(res.status===503) await load()
       if(!res.ok) throw new Error()
       const result=await res.json()
       setNotice((result.queued?'Wpisy w kolejce • ':'Nowe publikacje • ')+result.added)
@@ -124,38 +125,35 @@ function App() {
   }
   const report=<Report key={String(demo)} demo={demo}/>
   return <>
-    <header>
-      <div className="wrap header-inner">
-        <button className="brand" onClick={()=>browse(0)}><img alt="" src="/radar.svg"/>News<span>Radar</span></button>
-        <nav aria-label="Sekcje">{tabs.map(([label,Icon],i)=>
-          <button key={i} aria-current={tab===i?'page':undefined} onClick={()=>browse(i)}>
-            <Icon size={17}/>{label}{i===3&&!!saved.length&&<small>{saved.length}</small>}
-          </button>)}</nav>
+    <header className="wrap">
+      <div className="masthead">
+        <div className="subtitle">
+          <time>{new Date(now*1000).toLocaleDateString('pl',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</time>
+          <span>{demo?'Wydanie demonstracyjne':data?.updated?'Aktualizacja '+timeLabel(data.updated):'Monitor wiadomości'}
+            {data && <> · {data.sources.length-data.errors.length}/{data.sources.length} źródeł</>}</span>
+        </div>
+        <h1><button className="brand" aria-label="News Radar" onClick={()=>browse(0)}>News<img alt="" src="/radar.svg"/><em>Radar</em></button></h1>
         <div className="modes" aria-label="Tryb danych">
           <button aria-pressed={!demo} disabled={busy} onClick={()=>switchMode(false)}><i/>Live</button>
           <button aria-pressed={demo} disabled={busy} onClick={()=>switchMode(true)}>Demo</button>
+          <button aria-label="Odśwież" className="icon refresh" title={demo?'Odśwież podgląd':'Pobierz wiadomości z RSS'} disabled={busy}
+            onClick={demo?load:collect}><RefreshCw className={busy?'spin':''}/></button>
         </div>
-        <button aria-label="Odśwież" className="icon refresh" title={demo?'Odśwież podgląd':'Pobierz wiadomości z RSS'} disabled={busy}
-          onClick={demo?load:collect}><RefreshCw className={busy?'spin':''}/></button>
+      </div>
+      <div className="sections">
+        <nav aria-label="Sekcje">{tabs.map((label,i)=>
+          <button key={i} aria-current={tab===i?'page':undefined} onClick={()=>browse(i)}>
+            {i===3&&<Bookmark size={15}/>}{label}{i===3&&!!saved.length&&<small>{saved.length}</small>}
+          </button>)}</nav>
+        {tab!==3 ? <div className="period" aria-label="Zakres czasu">
+          {[6,24,168].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h===168?'7 dni':h+' godz.'}</button>)}
+        </div> : <span className="hint">Zapisane w tej przeglądarce</span>}
       </div>
     </header>
     <main className="wrap">
-      <div className="intro">
-        <div>
-          <h1>{tabs[tab][0]}</h1>
-          <div className="subtitle">
-            {tab===3?<><BookmarkCheck size={15}/> Przechowywane w tej przeglądarce</>:
-              data?<><span>{new Set(all.map(a=>a.source)).size} z {data.sources.length} źródeł</span>
-                <span>{demo?'Dane demonstracyjne':data.updated?'Aktualizacja o '+timeLabel(data.updated):'Brak aktualizacji'}</span></>:'Monitor wiadomości'}
-          </div>
-        </div>
-        {tab!==3 && <div className="period" aria-label="Zakres czasu">
-          {[6,24,168].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h===168?'7 dni':h+' godz.'}</button>)}
-        </div>}
-      </div>
-      {demo && <div className="banner">Tryb demo • Fikcyjne wiadomości do prezentacji. <button onClick={()=>switchMode(false)}>Wróć do Live</button></div>}
+      {demo && <div className="banner">Wydanie demo zawiera fikcyjne wiadomości. <button onClick={()=>switchMode(false)}>Wróć do Live</button></div>}
       {fault && <div className="banner" role="alert">Brak połączenia z API. {data&&'Widoczne są ostatnie pobrane dane.'}<button onClick={load}>Spróbuj ponownie</button></div>}
-      {!!data?.errors.length && <div className="banner">Niedostępne źródła • {data.errors.join(', ')}</div>}
+      {!!data?.errors.length && <div className="banner">Niedostępne źródła • {data.errors.map(name=>data.errorDetails?.[name]?name+' ('+data.errorDetails[name]+')':name).join(', ')}</div>}
       {!data&&!fault&&tab!==3 && <div className="empty" role="status">Ładowanie wiadomości…</div>}
       {data && pool.length===0 && tab!==3 && !demo && <div className="card welcome">
         <img src="/radar.svg" alt="" width="50"/>

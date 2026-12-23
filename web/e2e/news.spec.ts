@@ -62,3 +62,41 @@ test('responsive dashboard and separation of live and demo feeds', async({page},
   await expect(page.locator('.entry')).toHaveCount(12)
 })
 
+
+test('stacked topics and sentiment agree with displayed data', async({page})=>{
+  const legend = page.locator('.legend button')
+  await expect(legend).toHaveCount(3)
+  await expect(page.locator('.ring circle')).toHaveCount(4)
+  await expect(page.locator('.ring b')).toHaveText(await page.locator('.total b').innerText())
+  await expect(page.locator('.entry .outlet')).toHaveCount(12)
+  const percentages=await page.locator('.tone-list b').allTextContents()
+  expect(percentages.reduce((sum,s)=>sum+parseInt(s),0)).toEqual(100)
+  const plot = page.locator('.plot')
+  await plot.press('ArrowRight')
+  const rows = page.locator('.tooltip div')
+  await expect(rows).toHaveCount(3)
+  await legend.first().click()
+  await expect(legend.first()).toHaveAttribute('aria-pressed','false')
+  await plot.press('ArrowRight')
+  await expect(rows).toHaveCount(2)
+  await plot.press('Escape')
+  await page.locator('.tone-list button').first().click()
+  await expect(page.getByLabel('Sentyment',{exact:true})).toHaveValue('1')
+  await expect(page.locator('.entry .mood').first()).toHaveText('Pozytywny')
+})
+
+test('partial RSS failure keeps headlines available and never leaks into demo', async({page})=>{
+  await page.route('**/api/news?demo=false',async route=>{
+    const response=await page.request.get('/api/news?demo=true')
+    const data=await response.json()
+    await route.fulfill({json:{...data,demo:false,errors:['Bankier','TVN24'],
+      errorDetails:{Bankier:'HTTP 503',TVN24:'HTTP 403'}}})
+  })
+  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await expect(page.locator('.banner')).toContainText('Bankier (HTTP 503), TVN24 (HTTP 403)')
+  await expect(page.locator('.subtitle')).toContainText('6/8 źródeł')
+  await expect(page.locator('.entry')).toHaveCount(12)
+  await page.getByRole('button',{name:'Demo',exact:true}).click()
+  await expect(page.locator('.subtitle')).toContainText('8/8 źródeł')
+  await expect(page.locator('.banner')).not.toContainText('HTTP')
+})
