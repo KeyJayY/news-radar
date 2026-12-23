@@ -64,7 +64,7 @@ flowchart TB
 
 ### Dwa widoki tych samych publikacji
 
-- **Panel** korzysta z maksymalnie 1500 najnowszych artykułów z ostatnich siedmiu dni. Aplikacja przelicza wykresy po zmianie filtrów w przeglądarce.
+- **Panel** korzysta z maksymalnie 1500 najnowszych artykułów z ostatnich siedmiu dni. Wykresy przeliczają się po zmianie zakresu czasowego. Wyszukiwanie i filtry dotyczą listy publikacji.
 - **Raport źródeł** obejmuje cały tydzień i liczy unikalne identyfikatory artykułów każdego wydawcy. BigQuery otrzymuje jedynie identyfikator, źródło i czas publikacji. Pojedyncze zapytanie ma limit rozliczanych danych 20 MiB.
 - **Różnice** mogą wynikać z limitu listy, filtrów użytkownika lub opóźnienia między zapisami do obu baz. Dla 2000 unikalnych artykułów tygodniowo raport uwzględni wszystkie 2000, a wykresy w panelu najwyżej 1500.
 
