@@ -32,6 +32,10 @@ Lokalny kontener Linux AMD64 z limitem jednego CPU i 512 MiB pamięci pobrał 16
 | Niebezpiecznik | 4 |
 | **Razem** | **113** |
 
+## Wyłączenie środowiska
+
+Po teście `make down` zwróciło `Destroy complete! Resources: 42 destroyed.` Polecenie `terraform -chdir=infra state list` nie zwróciło żadnych zasobów. Google Cloud potwierdziło stan projektu `DELETE_REQUESTED` oraz `billingEnabled=false`. Samo usuwanie ustawień TTL w Firestore trwało 5 minut i 53 sekundy. Warto uwzględnić ten czas w planie pokazu.
+
 ## Odtwarzanie diagramów
 
 [Plik do wyświetlenia offline](diagramy.html) powstaje na podstawie sześciu bloków Mermaid z [opisu architektury](architektura.md). Po zmianie diagramów uruchom poniższe polecenia z katalogu projektu. Wymagają zależności frontendowych i lokalnej instalacji Chrome.
