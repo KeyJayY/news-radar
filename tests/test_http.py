@@ -109,7 +109,7 @@ def test_cloud_collector_filters_candidates_without_loading_dashboard(monkeypatc
 
 def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(monkeypatch):
     db = CloudStore("test")
-    rows = [dict(ROW, summary="x" * 2000, topic="Gospodarka", topics=["Gospodarka"])]
+    rows = [dict(ROW, summary="x" * 2000, topic="Gospodarka", topics=["Gospodarka"], sentiment=-1, analysisMethod="rules")]
     monkeypatch.setattr(db, "recent", lambda: rows)
     api = TestClient(main.create_app(db))
     original = api.get("/api/news", headers={"Accept-Encoding": "gzip"})
@@ -120,7 +120,7 @@ def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(mo
     condition = {"If-None-Match": original.headers["etag"]}
     unchanged = api.get("/api/news", headers=condition)
     assert unchanged.status_code == 304 and unchanged.content == b""
-    rows.append(dict(ROW, ts=ROW["ts"] - 30, topic="Gospodarka", topics=["Gospodarka"]))
+    rows.append(dict(ROW, ts=ROW["ts"] - 30, topic="Gospodarka", topics=["Gospodarka"], sentiment=-1, analysisMethod="rules"))
     updated = api.get("/api/news", headers=condition)
     assert updated.status_code == 200 and updated.json()["articles"] == rows
     assert updated.headers["etag"] != original.headers["etag"]
@@ -154,6 +154,9 @@ def test_cloud_events_only_count_successful_articles_and_redact_feed_errors(monk
     output = capsys.readouterr().out
     assert "private-value" not in output and "example.org" not in output
     events = [json.loads(line) for line in output.splitlines()]
+    sections = [r for r in events if r["event"] == "bankier_section"]
+    assert len(sections) == 4 and all(r["result"] == "HTTP 403" for r in sections)
+    events = [r for r in events if r["event"] != "bankier_section"]
     assert [r["event"] for r in events] == [
         "rss_fetch_errors", "articles_imported", "articles_imported",
         "import_complete", "articles_analyzed", "articles_analyzed"]
@@ -183,3 +186,29 @@ def test_snapshot_reclassifies_old_articles_without_mutating_storage(monkeypatch
     assert article["topics"] == ["Polityka", "Świat"]
     assert "topics" not in old
     assert old["topic"] == "Kraj"
+
+
+def test_bankier_section_fallback_is_visible_and_respects_cooldown(monkeypatch):
+    calls = []
+
+    def feed(pair):
+        source, url = pair
+        if source != "Bankier":
+            return []
+        calls.append(url)
+        if url.endswith("/gielda.xml"):
+            return [dict(ROW, source=source)]
+        httpx.Response(403, request=httpx.Request("GET", url)).raise_for_status()
+
+    monkeypatch.setattr(main, "fetch", feed)
+    db = Mock()
+    db.recent.return_value = []
+    db.submit.return_value = 1
+    api = TestClient(main.create_app(db))
+    assert api.post("/api/collect").json()["errors"] == []
+    assert api.get("/api/news").json()["bankierSection"] == "gielda"
+    assert api.get("/api/news?demo=true").json()["bankierSection"] is None
+    now = main.time.time()
+    monkeypatch.setattr(main.time, "time", lambda: now + 61)
+    assert api.post("/api/collect").json()["added"] == 1
+    assert len(calls) == 5

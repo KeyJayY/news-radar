@@ -60,7 +60,7 @@ locals {
 
 resource "google_project_service" "api" {
   for_each = toset([
-    "artifactregistry", "bigquery", "cloudbuild", "cloudresourcemanager",
+    "aiplatform", "artifactregistry", "bigquery", "cloudbuild", "cloudresourcemanager",
     "cloudscheduler", "firestore", "iam", "iamcredentials", "logging",
     "monitoring", "pubsub", "run", "storage"
   ])
@@ -89,4 +89,18 @@ resource "google_project_iam_member" "project_roles" {
   project = local.project
   role    = each.key
   member  = google_service_account.app[each.value].member
+}
+
+resource "google_project_iam_custom_role" "classify" {
+  project     = local.project
+  role_id     = "newsRadarClassifier"
+  title       = "News Radar classifier"
+  permissions = ["aiplatform.endpoints.predict"]
+  depends_on  = [google_project_service.api]
+}
+
+resource "google_project_iam_member" "classify" {
+  project = local.project
+  role    = google_project_iam_custom_role.classify.name
+  member  = google_service_account.app["worker"].member
 }

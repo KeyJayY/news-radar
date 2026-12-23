@@ -223,3 +223,24 @@ test('overlapping topics count once per topic and once per publication', async({
   await page.getByLabel('Szukaj wiadomości').fill('polityka')
   await expect(page.locator('.entry')).toHaveCount(2)
 })
+
+test('show analysis provenance and flag partial publisher coverage', async({page})=>{
+  const ts=Math.floor(Date.now()/1000)-60
+  const story={source:'Bankier',ts,summary:'',url:'',sentiment:1,topic:'Gospodarka'}
+  const articles=[
+    {...story,id:'1',title:'Spadek bezrobocia',analysisMethod:'gemini-3.1-flash-lite',
+      sentimentReason:'Mniej osób pozostaje bez pracy.'},
+    {...story,id:'2',title:'Wzrost płac',analysisMethod:'rules'},
+  ]
+  await page.route('**/api/news?demo=false',route=>route.fulfill({json:{
+    articles,sources:['Bankier'],bankierSection:'gielda',cloud:true,readOnly:true,demo:false,updated:ts,errors:[],
+  }}))
+  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await expect(page.getByText('Z Bankiera pobieramy tylko dział „giełda”.')).toBeVisible()
+  await page.locator('.entry-body').filter({hasText:'Spadek bezrobocia'}).click()
+  await expect(page.locator('dialog[open]')).toContainText('Gemini — Mniej osób pozostaje bez pracy.')
+  await page.keyboard.press('Escape')
+  await page.locator('.entry-body').filter({hasText:'Wzrost płac'}).click()
+  await expect(page.locator('dialog[open]')).toContainText('na podstawie reguł językowych')
+  await expect(page.locator('dialog[open]')).not.toContainText('Gemini')
+})

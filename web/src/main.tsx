@@ -155,6 +155,7 @@ function App() {
     <main className="wrap">
       {demo && <div className="banner">Wydanie demo zawiera fikcyjne wiadomości. <button onClick={()=>switchMode(false)}>Wróć do Live</button></div>}
       {fault && <div className="banner" role="alert">Brak połączenia z API. {data&&'Widoczne są ostatnie pobrane dane.'}<button onClick={load}>Spróbuj ponownie</button></div>}
+      {data?.bankierSection && <div className="banner">Z Bankiera pobieramy tylko dział „{data.bankierSection === 'gielda' ? 'giełda' : data.bankierSection}”.</div>}
       {!!data?.errors.length && <div className="banner">Niedostępne źródła • {data.errors.map(name=>data.errorDetails?.[name]?name+' ('+data.errorDetails[name]+')':name).join(', ')}</div>}
       {!data&&!fault&&tab!==3 && <div className="empty" role="status">Ładowanie wiadomości…</div>}
       {data && pool.length===0 && tab!==3 && !demo && <div className="card welcome">

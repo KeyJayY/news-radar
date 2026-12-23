@@ -115,3 +115,19 @@ run "monitoring" {
     error_message = "The monitoring dashboard must include all three counters."
   }
 }
+
+run "vertex_worker" {
+  command = plan
+  variables {
+    image = "europe-west1-docker.pkg.dev/news-radar-abcdef123456/radar/news:demo"
+  }
+  assert {
+    condition = (
+      google_project_service.api["aiplatform"].service == "aiplatform.googleapis.com" &&
+      toset(google_project_iam_custom_role.classify.permissions) == toset(["aiplatform.endpoints.predict"]) &&
+      alltrue([for name, service in google_cloud_run_v2_service.app :
+      contains([for env in service.template[0].containers[0].env : env.name], "USE_VERTEX") == (name == "worker")])
+    )
+    error_message = "Only the worker should enable classification using a prediction-only role."
+  }
+}

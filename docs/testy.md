@@ -6,10 +6,10 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 91/91 passed | Feed parsing, classification, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
-| `make e2e` | 22/22 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
+| `make test` | 111/111 passed | Feed parsing, classification, model response validation, budget reservations, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make e2e` | 24/24 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
-| `terraform -chdir=infra test` | 4/4 passed | Project setup, private deployment, optional public reader, log-based counters and dashboard filters using mock providers |
+| `terraform -chdir=infra test` | 5/5 passed | Project setup, private deployment, optional public reader, worker-only model configuration, log-based counters and dashboard filters using mock providers |
 | `make cloud-test` | Passed | Anonymous access denial, authenticated requests, scheduled import and comparison of both data stores |
 
 The local Linux AMD64 container ran with one CPU and 512 MiB of memory. It fetched 163 articles from eight feeds. The SQLite row count matched the sum of the source report counts. The separate demo dataset contained 720 articles.
@@ -94,3 +94,11 @@ The classifier tests cover Polish word boundaries, repeated mentions, ranking ti
 On desktop and mobile, a three-article fixture includes one story about both foreign affairs and politics, one political story and one legacy sports record. The ranking counts four topic memberships. Both the stacked chart and the sentiment ring count three articles. The two-topic filter returns just the shared story. Searching for the secondary label finds it too.
 
 On December 23, 2026, the scheduled import at 21:30 UTC queued five new articles. The public API returned 271 distinct live articles. Of these, 198 had one topic, 65 had two and 8 had three. Thirteen appeared under both *Polityka* and *Świat*. All 271 topic lists matched a local classification of the same headline and summary. The demo API returned 720 distinct records with the primary topic first.
+
+## Vertex AI and publisher access
+
+On December 23, 2026, the first scheduled check after rollout found 274 distinct articles in each store. No new URLs appeared, so it made no inference request. Cloud Run received HTTP 403 for TVN24 and Bankier, including Bankier’s finance, stock market, business and currency feeds. The primary Bankier response indicated a Cloudflare challenge.
+
+For a one-time integration test we fetched five real articles from Bankier’s finance feed locally and published them to the normal Pub/Sub topic. At 21:47 UTC the deployed worker accepted five of five Gemini results. The model reported 1,085 input tokens and 319 output tokens. The Firestore budget document recorded $0.00074975 in estimated spend with no open reservations. The public API returned 274 rule-based and five model-classified articles. The 720 demo records still used local rules.
+
+Chrome displayed the article about a fraudulent PKP Intercity rewards offer under both *Cyberbezpieczeństwo* and *Transport*, with a negative tone and a Polish explanation. A second cloud check returned 279 distinct articles in each store and HTTP 304 on revalidation. The weekly report included 14 publishers because of the one-time sample. Automated collection still reached 13 of 15 publishers. The post-deployment Terraform plan showed no outstanding changes.

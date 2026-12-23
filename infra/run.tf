@@ -10,6 +10,7 @@ resource "google_cloud_run_v2_service" "app" {
     google_firestore_database.db,
     google_bigquery_table.events,
     google_project_iam_member.project_roles,
+    google_project_iam_member.classify,
     google_bigquery_dataset_iam_member.events,
     google_pubsub_topic_iam_member.publish
   ]
@@ -28,6 +29,13 @@ resource "google_cloud_run_v2_service" "app" {
       resources {
         cpu_idle = true
         limits   = { cpu = "1", memory = "512Mi" }
+      }
+      dynamic "env" {
+        for_each = each.key == "worker" ? [1] : []
+        content {
+          name  = "USE_VERTEX"
+          value = "1"
+        }
       }
       env {
         name  = "ROLE"

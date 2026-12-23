@@ -123,10 +123,22 @@ class CloudStore:
         # Pub/Sub is at-least-once. Stable document IDs and COUNT DISTINCT keep retries idempotent.
         batch = self.db.batch()
         rows = []
-        for item in items:
-            r = analyze(item)
+        records = [analyze(item) for item in items]
+        if os.getenv("USE_VERTEX") == "1":
+            from .vertex import enrich
+            # A redelivery after a successful Firestore write only needs BigQuery.
+            refs = [self.articles.document(r["id"]) for r in records]
+            saved = {d.id for d in self.db.get_all(refs, field_paths=["ts"])
+                     if d is not None and d.exists and d.to_dict()["ts"] >= time.time() - WEEK}
+            fresh = [r for r in records if r["id"] not in saved]
+            if fresh:
+                enrich(self, fresh)
+        else:
+            fresh = records
+        for r in fresh:
             batch.set(self.articles.document(r["id"]), {
                 **r, "expires": datetime.fromtimestamp(r["ts"] + WEEK, timezone.utc)})
+        for r in records:
             rows.append({"insertId": r["id"], "json": {
                 "article_id": r["id"], "source": r["source"], "ts": r["ts"]}})
         # No reader can observe a new cache version without the corresponding writes.

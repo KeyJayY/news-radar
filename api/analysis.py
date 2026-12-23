@@ -148,12 +148,28 @@ def with_topics(item, *, primary=None):
     return dict(item, topic=labels[0], topics=list(labels))
 
 
+@lru_cache(maxsize=2048)
+def sentiment(title, summary):
+    text = (title + " " + summary).lower()
+    text = re.sub(r"\b(?:nie doszło do (?:awarii|wypadku|ataku|pożaru)|nie ma (?:ofiar|rannych)|"
+                  r"bez (?:ofiar|strat)|nikt nie (?:zginął|ucierpiał))\b", " ", text)
+    adverse = r"(?:liczby )?(?:bezroboci\w*|inflacj\w*|cen\b|kosztów|wypadków|ofiar|zakażeń|zgonów)"
+    text = re.sub(r"\b(?:spadek|spadku|spada|maleje) " + adverse, "poprawa", text)
+    text = re.sub(r"\b(?:wzrost|wzrostu|wzrasta|rośnie) " + adverse, "zagrożenie", text)
+    score = len(re.findall(POSITIVE, text)) - len(re.findall(NEGATIVE, text))
+    return (score > 0) - (score < 0)
+
+
+def refresh_analysis(item, *, primary=None):
+    if item.get("analysisMethod", "").startswith("gemini-"):
+        return item
+    tone = sentiment(item["title"], item["summary"])
+    return with_topics(dict(item, sentiment=tone, analysisMethod="rules"), primary=primary)
+
+
 def analyze(item, *, primary=None):
-    title = item["title"]
-    text = (title + " " + item["summary"]).lower()
-    tone = len(re.findall(POSITIVE, text)) - len(re.findall(NEGATIVE, text))
-    key = item["url"] or title
-    return with_topics(dict(item, id=article_id(key), sentiment=(tone > 0) - (tone < 0)), primary=primary)
+    key = item["url"] or item["title"]
+    return refresh_analysis(dict(item, id=article_id(key)), primary=primary)
 
 
 class FeedTooLarge(ValueError):

@@ -6,6 +6,8 @@ export type Article = {
   source: string
   topic: string
   topics?: string[]
+  analysisMethod?: string
+  sentimentReason?: string
   sentiment: -1 | 0 | 1
   ts: number
 }
@@ -17,6 +19,7 @@ export type Snapshot = {
   readOnly?: boolean
   demo: boolean
   updated: number
+  bankierSection?: string | null
   errors: string[]
   errorDetails?: Record<string,string>
 }

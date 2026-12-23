@@ -15,7 +15,17 @@ Both temporary projects were removed and their billing links were disabled. Budg
 
 The three builds took 155 seconds in total. Rounding each up to a full minute gives $0.018 at the standard rate before the free allowance. The observed response size scales to about 0.28 MB at 1,500 articles, close to the 0.30 MB assumed below.
 
-## One day with scheduled imports
+## Gemini analysis
+
+Add model usage to the infrastructure estimates below. [Google’s global standard text prices](https://cloud.google.com/model-garden/pricing) for Gemini 3.1 Flash-Lite are $0.25 per million input tokens and $1.50 per million output tokens including reasoning. A planning example with 500 new articles per day, 250 input and 50 output tokens per article and 400 extra input tokens for each of 96 batches gives $0.07835 per day. Empty collections skip the model. Actual prompt size, reasoning and batch count vary.
+
+A [five-article integration test](testy.md) on December 23, 2026 used 1,085 input and 319 output tokens. That batch cost an estimated $0.00074975. Repeating it 100 times would add about $0.075 per day for 500 articles. Together with the normal infrastructure scenarios below, that gives about $0.085–$0.135 per day before credits. This is a projection from a small sample. The 56-second deployment build is a separate one-time cost of approximately $0.006 before free allowances.
+
+The worker reserves estimated cost in a Firestore transaction before each request. It allows one input token per UTF-8 byte of the request plus 512 tokens for framing, and reserves the full output limit. The worker settles from reported token counts. A missing usage report leaves the full reservation in place. The application falls back to local rules when a reservation would exceed **$0.15 per UTC day** or **$5 over the project lifetime**. The project counter survives deployments. Deleting the project deletes its ledger.
+
+These controls cover this worker at the configured model rates. They cannot enforce a Cloud Billing cap. Keep the rates current. Check the structured `vertex_analysis` logs for estimated charges on completed batches and Billing for settled charges. Each new article adds one Firestore lookup for redelivery detection. Each successful model batch normally adds two budget reads and two writes, plus worker time while waiting for inference.
+
+## One day with scheduled imports before model usage
 
 Each scenario runs all 96 imports. A visible tab polls every 90 seconds. Assume one metadata read per poll and 1,500 document reads per snapshot reload. In the cached scenarios we model one reload and one full response every 15 minutes. Unchanged responses reuse the browser's copy. Restarts, published updates, manual refreshes and multiple tabs can change the totals.
 

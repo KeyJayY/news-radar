@@ -22,12 +22,13 @@ flowchart LR
     radar -->|"Fetches headlines, summaries and links"| media["News publishers<br/>External systems"]
     reader -->|"Opens the original article"| media
     operator(["Project operator<br/>Person"]) -->|"Starts and shuts down the demo"| radar
+    radar -->|"Classifies public RSS text"| model["Gemini on Vertex AI"]
     classDef person fill:#183b59,color:#fff,stroke:#183b59
     classDef service fill:#116e61,color:#fff,stroke:#116e61
     classDef external fill:#465468,color:#fff,stroke:#465468
     class reader,operator person
     class radar service
-    class media external
+    class media,model external
 ```
 
 During a classroom demo, one person can act as both the reader and the operator. Demo mode displays fictional articles without links to external publishers.
@@ -58,7 +59,8 @@ flowchart TB
         timer -->|"Every 15 min · HTTPS with OIDC"| api
         api -->|"Publishes up to 25 articles per batch"| queue
         queue -->|"HTTPS push with OIDC"| worker
-        worker -->|"Writes documents"| db
+        worker -->|"Reserves budget and saves results"| db
+        worker -->|"New titles and summaries"| vertex["Vertex AI · Gemini"]
         worker -->|"Appends rows"| bq
         api -->|"Reads articles"| db
         api -->|"On-demand report · SQL"| bq
@@ -96,7 +98,9 @@ flowchart TB
     subgraph worker["Cloud Run · Analysis worker"]
         push["Push handler<br/>POST /api/push"]
         sink["Storage adapter<br/>CloudStore.persist"]
-        analyzer["Article analyzer<br/>Keyword rules"]
+        analyzer["Article analyzer<br/>Polish language rules"]
+        classifier["Model client<br/>Budget and response validation"]
+        sink -->|"New records"| classifier
         push -->|"Passes the decoded batch"| sink
         sink -->|"Calls analyze for each article"| analyzer
     end
@@ -113,19 +117,21 @@ flowchart TB
     topic --> push
     adapter -->|"Reads"| db
     adapter -->|"Aggregates"| bq
+    classifier -->|"Budget transaction"| db
+    classifier -->|"One request per eligible batch"| model["Vertex AI · Gemini"]
     sink -->|"Writes documents"| db
     sink -->|"Writes events"| bq
 ```
 
-The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign up to three topics. Each distinct matching headline fragment contributes three points. A new match found only in the summary contributes one. The highest score determines the primary topic, with ties resolved in rule order. Up to two further topics qualify with at least two points each. With no matches the only topic is *Kraj*.
+The [request handlers](../api/main.py) coordinate imports and queries. The [feed parser and analyzer](../api/analysis.py) strip HTML from titles and summaries, remove tracking parameters from URLs and assign up to three topics. In the local rules, each distinct matching headline fragment contributes three points. A new match found only in the summary contributes one. The highest score determines the primary topic, with ties resolved in rule order. Up to two further topics qualify with at least two points each. With no matches the only topic is *Kraj*.
 
-The API preserves `topic` for older clients and returns `topics` in descending score order with the primary topic first. The ranking includes every assigned topic. The stacked publication chart groups exclusively by the primary topic. Both topic filters must match the same article when the reader selects two topics. Older bookmarks can still use the single `topic` field.
+The API preserves `topic` for older clients and returns `topics` in order of relevance with the primary topic first. The ranking includes every assigned topic. The stacked publication chart groups exclusively by the primary topic. Both topic filters must match the same article when the reader selects two topics. Older bookmarks can still use the single `topic` field.
 
-The API applies the current topic rules to previously saved articles at read time and caches results by headline and summary. Updating the rules therefore requires no database migration.
+The [Vertex AI client](../api/vertex.py) sends the global Gemini endpoint a numbered list of RSS headlines and summaries. It validates the returned indices, topic names, tone and explanation. The worker stores valid results with the model identifier. On reads the API preserves these labels and refreshes rule-based records locally. Demo data stays offline.
 
-The collector fetches feeds concurrently and reports each unavailable source by name and HTTP status or error category. The collector retries a timeout once. It also retries HTTP 502, 503 or 504 once if the response carries no `Retry-After` header. Access denials are left alone. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
+The collector fetches feeds concurrently and reports each unavailable source by name and HTTP status or error category. The collector retries a timeout once. It also retries HTTP 502, 503 or 504 once if the response carries no `Retry-After` header. The collector never repeats the same URL on HTTP 403. For Bankier it can try the publisher’s [section feeds](https://www.bankier.pl/rss) in order, stopping at the first successful section. Failed sections have a 24-hour cooldown within each collector process. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
 
-The sentiment score is the sign of the difference between positive and negative keyword counts. The result is −1, 0 or 1. The rules can miss irony and negation. For example, the Polish sentence *Nie doszło do awarii* means “There was no outage.” The word *awarii* can still lower the score.
+Tone ranges from −1 (negative) through 0 (neutral, uncertain or mixed) to 1 (positive). Gemini considers the consequences described in the text. If a batch exceeds the [budget](costs.md), the model fails or a verdict is invalid, the worker uses language rules. These handle common negations and economic phrases before comparing positive and negative word counts. For example, *Nie doszło do awarii* (“There was no outage”) is neutral and *Spadek bezrobocia* (“Falling unemployment”) is positive. Both methods can miss irony or context.
 
 <a id="c4"></a>
 ## C4 · Storage code
@@ -156,6 +162,11 @@ classDiagram
         <<module>>
         analyze(item) dict
     }
+    class VertexModule {
+        <<module>>
+        enrich(store, rows)
+        apply_verdicts(rows, response) int
+    }
     class SQLite {
         <<storage>>
     }
@@ -173,6 +184,8 @@ classDiagram
     LocalStore ..> AnalysisModule : submit
     LocalStore --> SQLite : article
     CloudStore ..> AnalysisModule : persist
+    CloudStore ..> VertexModule : enrich new records
+    VertexModule --> Firestore : reserve and settle
     CloudStore --> PubSub : submit
     CloudStore --> Firestore : lookups, reads and writes
     CloudStore --> BigQuery : report and persist
@@ -198,6 +211,7 @@ sequenceDiagram
     participant P as Pub/Sub
     participant W as Analysis worker
     participant F as Firestore
+    participant G as Gemini
     participant B as BigQuery
     participant U as Dashboard
     S->>A: POST /api/collect
@@ -212,7 +226,14 @@ sequenceDiagram
     A-->>S: Import result
     loop For each published batch
         P->>W: POST /api/push
-        W->>W: Generate ID and classify topic and sentiment
+        W->>W: Generate IDs and rule-based labels
+        W->>F: Check for redelivery and reserve model budget
+        opt New articles within budget
+            W->>G: Send numbered titles and summaries
+            G-->>W: Verdicts and token counts
+            W->>F: Settle token usage
+            W->>W: Apply validated verdicts
+        end
         W->>F: Commit articles and snapshot version
         W->>B: Append rows for the source report
         alt Both writes succeed
@@ -233,7 +254,7 @@ sequenceDiagram
 
 **When does an article become visible?** Pub/Sub acknowledges a batch once it accepts the messages. The article appears after the worker writes it to Firestore and the dashboard refreshes. Those steps can finish before or after the collector responds to the scheduler.
 
-**What happens on redelivery?** The worker derives the Firestore document ID from the normalized URL. Retrying the write updates the same document. BigQuery can store multiple rows for a single article, so the report counts distinct IDs. Different URLs covering the same event remain separate articles.
+**What happens on redelivery?** The worker derives the Firestore document ID from the normalized URL. A retry skips model calls and article writes for IDs already saved within the past week. BigQuery can store multiple rows for a single article, so the report counts distinct IDs. Different URLs covering the same event remain separate articles.
 
 <a id="wdrozenie"></a>
 <a id="deployment"></a>
@@ -270,7 +291,8 @@ flowchart TB
             queue -->|"OIDC"| worker
             api -->|"Reads"| firestore
             api -->|"Reads"| bigquery
-            worker -->|"Writes"| firestore
+            worker -->|"Predict"| vertex["Vertex AI · Gemini"]
+            worker -->|"Budget and articles"| firestore
             worker -->|"Writes"| bigquery
         end
         registry -.->|"Shared image"| publicUI
@@ -286,7 +308,7 @@ flowchart TB
 
 - **Local development.** `make dev` starts the application with SQLite. The [demo generator](../api/demo.py) creates synthetic data in memory and keeps it separate from imported news.
 - **Cloud access.** Each Cloud Run service can scale to zero. Cloud Scheduler still invokes the API every 15 minutes. Access through `make proxy` requires permission to invoke the API service.
-- **Retention.** Firestore documents expire seven days after publication. BigQuery partitions expire after eight days. Queries filter by publication time so results cover only the past week, even while TTL deletion is pending.
+- **Retention.** Firestore article documents expire seven days after publication. BigQuery partitions expire after eight days. Queries filter by publication time so results cover only the past week, even while TTL deletion is pending.
 - **Cleanup.** `make down` deletes the cloud environment and its data. Keep the local Terraform state until deletion finishes. The browser retains local preferences for each application origin.
 
 See the [Terraform configuration](../infra/) and the offline tests for [analysis](../tests/test_analysis.py), [storage adapters](../tests/test_store.py) and [demo data](../tests/test_demo.py).

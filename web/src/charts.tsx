@@ -170,7 +170,7 @@ export function Tone({items,select}:{items:Article[],select:(value:string)=>void
   return <section className="card tone">
     <div className="title"><h2>Ton wiadomości</h2>
       <details><summary aria-label="Jak obliczamy sentyment?"><Info size={16}/></summary>
-        <p>Orientacyjna ocena na podstawie słów w tytule i opisie RSS. Algorytm może mylnie ocenić kontekst.</p></details>
+        <p>Ton tytułu i opisu RSS ocenia Gemini lub zestaw reguł językowych. Otwórz wiadomość, żeby sprawdzić metodę. Ocena może być błędna.</p></details>
     </div>
     <div className="tone-grid">
       <div className="ring" aria-hidden>

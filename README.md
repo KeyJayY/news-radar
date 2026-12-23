@@ -37,9 +37,13 @@ The interface and news feeds are in Polish. The labels below match what you see 
 | Watchlist (*Obserwowane*) and bookmarks (*Zapisane*) | Track keywords and save articles. The browser stores these preferences in localStorage for each origin. |
 | Source report (*Raport źródeł*) | Compare article counts by publisher over seven days. The report uses SQLite locally and BigQuery on Google Cloud. |
 
-An article can have one primary topic and up to two additional topics. For example, a story about a French presidential election appears in both *Polityka* and *Świat*. Selecting both topics shows their intersection. Topic counts can add up to more than the number of articles. Publication volume, sentiment and source reports count each article only once. The [classification rules](api/analysis.py) use Polish keywords, so ambiguous headlines can still be mislabeled.
+An article can have one primary topic and up to two additional topics. For example, a story about a French presidential election appears in both *Polityka* and *Świat*. Selecting both topics shows their intersection. Topic counts can add up to more than the number of articles. Publication volume, sentiment and source reports count each article only once.
 
-Each import retrieves up to 25 articles per feed. If a feed fails, the dashboard shows the publisher and an HTTP status or error category. The remaining feeds continue to update. Publisher marks are local abbreviations and work offline. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words, and sentiment uses a dictionary of Polish terms. Both are estimates.
+In Google Cloud, the private worker sends the public RSS title, summary and a batch index to [Gemini 3.1 Flash-Lite](api/vertex.py) through the global Vertex AI endpoint. The worker validates the topic list, tone and short Polish explanation before saving them. Open an article to see how its tone was assigned. The model can misinterpret a headline.
+
+Local imports, fictional demo data and older records use [Polish language rules](api/analysis.py). These rules also take over if Gemini fails or the worker cannot reserve enough budget. Reading, filtering and refreshing the dashboard never call Gemini.
+
+Each import retrieves up to 25 articles per feed. If a feed fails, the dashboard shows the publisher and an HTTP status or error category. The remaining feeds continue to update. Publisher marks are local abbreviations and work offline. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words. If Bankier returns HTTP 403, the collector checks official section feeds and identifies any limited coverage in the dashboard.
 
 ## Deploy to Google Cloud
 
@@ -93,7 +97,8 @@ For a failed feed, inspect `jsonPayload.source`, `reason` and, when available, `
 | Cloud Run | Hosts the API with the web client and a separate analysis worker. Both require IAM authentication. The optional reader accepts anonymous HTTPS requests. Each service runs with 0–1 instances, 1 CPU and 512 MiB of memory. |
 | Cloud Scheduler | Triggers one import every 15 minutes using OIDC. |
 | Pub/Sub | Delivers batches of up to 25 articles. Retries failed deliveries and retains messages for one hour. |
-| Firestore | Stores articles with an expiration time seven days after publication. TTL deletion runs asynchronously. |
+| Vertex AI | Classifies new articles in batches. The worker checks estimated usage against $0.15 per UTC day and $5 per project. |
+| Firestore | Stores articles with an expiration time seven days after publication. TTL deletion runs asynchronously. The model budget document persists for the life of the project. |
 | BigQuery | Counts distinct article IDs. Daily partitions expire after eight days. Each report limits billable bytes to 20 MiB. |
 | Cloud Build and Artifact Registry | Builds have a 10-minute timeout. Registry cleanup keeps the two newest images and removes older versions after a day. |
 | Cloud Storage | Stages source archives in a private bucket. Objects expire after a day. Terraform deletes remaining objects with the bucket. |

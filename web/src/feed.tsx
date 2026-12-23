@@ -62,6 +62,9 @@ function Details({article, pool, saved, save, set}:ListProps & {article:Article,
       <div className="meta"><time>{new Date(article.ts*1000).toLocaleString('pl')}</time>
         <ArticleTopics article={article}/><Mood value={article.sentiment}/></div>
       <p>{article.summary||'Źródło nie udostępniło opisu.'}</p>
+      <p className="hint">{article.analysisMethod?.startsWith('gemini-')
+        ? <><strong>Ocena tonu · Gemini</strong> — {article.sentimentReason}</>
+        : 'Ocena tonu na podstawie reguł językowych.'}</p>
       <div className="actions">
         {/^https?:\/\//i.test(article.url) && <a className="primary" href={article.url} target="_blank" rel="noopener noreferrer">Otwórz artykuł <ExternalLink size={16}/></a>}
         <button className="secondary" onClick={()=>save(article)}><Bookmark size={16} fill={active?'currentColor':'none'}/>{active?'Usuń z zapisanych':'Zapisz'}</button>

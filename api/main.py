@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
-from .analysis import FEEDS, article_id, canonical, feed_error_detail, fetch, with_topics
+from .analysis import FEEDS, article_id, canonical, feed_error_detail, fetch, refresh_analysis
 from .demo import demo as demo_data
 from .store import CloudStore, open_store
 
@@ -57,6 +57,31 @@ class Collector:
         self.lock = threading.Lock()
         self.last = 0
         self.error_details = {}
+        self.bankier_section = None
+        self.retry_after = {}
+
+    def fetch_source(self, pair):
+        source, url = pair
+        try:
+            return fetch(pair)
+        except httpx.HTTPStatusError as primary:
+            if source != "Bankier" or primary.response.status_code != 403:
+                raise
+            # Only try the publisher's documented section feeds. Cool down failures
+            # for the lifetime of this instance (up to one day).
+            for section in ("finanse", "gielda", "firma", "waluty"):
+                if self.retry_after.get(section, 0) > self.last:
+                    continue
+                try:
+                    articles = fetch((source, f"https://www.bankier.pl/rss/{section}.xml"))
+                except (httpx.HTTPError, ValueError, OSError, OverflowError) as err:
+                    self.retry_after[section] = self.last + 86400
+                    event("bankier_section", source, section=section, result=feed_error_detail(err))
+                    continue
+                self.bankier_section = section
+                event("bankier_section", source, section=section, result="ok")
+                return articles
+            raise
 
     def collect(self):
         if not self.lock.acquire(blocking=False):
@@ -65,10 +90,11 @@ class Collector:
             if time.time() - self.last < 60:
                 raise HTTPException(429, "Odczekaj minutę między aktualizacjami.")
             self.last = int(time.time())
+            self.bankier_section = None
             rows = {}
             failed = {}
             with ThreadPoolExecutor(max_workers=8) as pool:
-                tasks = {pool.submit(fetch, pair): pair[0] for pair in FEEDS.items()}
+                tasks = {pool.submit(self.fetch_source, pair): pair[0] for pair in FEEDS.items()}
                 for task in as_completed(tasks):
                     try:
                         for article in task.result():
@@ -181,13 +207,14 @@ def create_app(store=None, role=None):
     @app.get("/api/news")
     def news(request: Request, demo: bool = False):
         # Apply the current taxonomy to older articles without rewriting either store.
-        articles = demo_data() if demo else [with_topics(row) for row in store.recent()]
+        articles = demo_data() if demo else [refresh_analysis(row) for row in store.recent()]
         details = {} if demo else collector.error_details
         payload = {
             "articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
             "updated": (int(time.time()) if demo else collector.last) or
                        (articles[0]["ts"] if articles else 0),
             "errors": sorted(details), "errorDetails": details,
+            "bankierSection": None if demo else collector.bankier_section,
         }
         if not cloud or demo:
             return payload
