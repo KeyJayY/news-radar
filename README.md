@@ -1,5 +1,7 @@
 # University project for the Google Cloud Platform course — News Radar
 
+live app: https://news-reader-qycnutemoa-ew.a.run.app
+
 News Radar compares coverage across 15 Polish news feeds and classifies articles into 18 topics. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
 [Architecture and C4 diagrams](docs/architektura.md) · [Five-minute walkthrough](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
