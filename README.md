@@ -2,9 +2,9 @@
 
 News Radar compares coverage across 15 Polish news feeds and classifies articles into 18 topics. Pick a topic to see how coverage has changed, compare headlines across publishers, and follow keywords that matter to you.
 
-[Architecture and C4 diagrams](docs/architektura.md) · [Five-minute demo](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
+[Architecture and C4 diagrams](docs/architektura.md) · [Five-minute walkthrough](docs/pokaz.md) · [Test results](docs/testy.md) · [Cost estimates](docs/costs.md) · [Terraform](infra/)
 
-![News Radar dashboard showing publication volume, topics and sentiment in demo mode](docs/panel.png)
+![News Radar dashboard showing publication volume, topics and sentiment from live RSS feeds](docs/panel.png)
 
 ## Run locally
 
@@ -15,11 +15,10 @@ make setup
 make dev
 ```
 
-Open the [live dashboard](http://127.0.0.1:8080/) or the [demo dashboard](http://127.0.0.1:8080/?demo=true). The first import takes a few seconds. The server stores articles in SQLite and fetches feeds every 15 minutes. An active browser tab checks the API every 90 seconds. Press Ctrl+C to stop the server.
+Open the [live dashboard](http://127.0.0.1:8080/). The first import takes a few seconds. The server stores articles in SQLite and fetches feeds every 15 minutes. An active browser tab checks the API every 90 seconds. Press Ctrl+C to stop the server.
 
 | Command | Purpose |
 | --- | --- |
-| `make demo` | Start the server without scheduled imports. Select **Demo** for 720 synthetic articles generated in memory. This works offline after setup. |
 | `make import` | Fetch the feeds once. See [the source list and classification rules](api/analysis.py). |
 | `make dev PORT=8090` | Serve the dashboard on a different port. |
 | `cd web && npm run dev` | Start Vite for frontend development in a second terminal. Vite forwards API requests to port 8080. |
@@ -41,7 +40,7 @@ An article can have one primary topic and up to two additional topics. For examp
 
 In Google Cloud, the private worker sends the public RSS title, summary and a batch index to [Gemini 3.1 Flash-Lite](api/vertex.py) through the global Vertex AI endpoint. The worker validates the topic list, tone and short Polish explanation before saving them. Open an article to see how its tone was assigned. The model can misinterpret a headline.
 
-Local imports, fictional demo data and older records use [Polish language rules](api/analysis.py). These rules also take over if Gemini fails or the worker cannot reserve enough budget. Reading, filtering and refreshing the dashboard never call Gemini.
+Local imports and older records use [Polish language rules](api/analysis.py). These rules also take over if Gemini fails or the worker cannot reserve enough budget. Reading, filtering and refreshing the dashboard never call Gemini.
 
 Each import retrieves up to 25 articles per feed. If a feed fails, the dashboard shows the publisher and an HTTP status or error category. The remaining feeds continue to update. Publisher marks are local abbreviations and work offline. The first import only covers entries still available in the feeds. The dashboard displays up to 1,500 articles from the past week. Tracking parameters are removed before the URL is used to identify an article. Headline similarity uses shared words. If Bankier returns HTTP 403, the collector checks official section feeds and identifies any limited coverage in the dashboard.
 
@@ -64,7 +63,7 @@ If a build or deployment fails, run `make down` to remove partial resources or f
 
 ### Public read-only dashboard
 
-Set `TF_VAR_public_dashboard=true` in the local `.env` and run `make up`. Open the HTTPS address from `terraform -chdir=infra output -raw public_url` directly in any browser. Visitors can read the news, view reports and use Demo mode. The refresh button reloads existing data. The [reader](api/reader.py) serves the frontend and accepts only news and report queries. It caches the two responses separately for 30 seconds and five minutes. The browser stores bookmarks and keyword preferences locally for each origin.
+Set `TF_VAR_public_dashboard=true` in the local `.env` and run `make up`. Open the HTTPS address from `terraform -chdir=infra output -raw public_url` directly in any browser. Visitors can read the latest imported news and view reports. The refresh button reloads existing data. The [reader](api/reader.py) serves the frontend and accepts only news and report queries. It caches the two responses separately for 30 seconds and five minutes. The browser stores bookmarks and keyword preferences locally for each origin.
 
 The API and worker still require IAM. Use `make proxy` to trigger an import manually. Set `TF_VAR_public_dashboard=false` and run `make up` to remove public access while keeping the private services. Use `make down` for full cleanup.
 
@@ -78,7 +77,7 @@ Open the `monitoring_url` from `make status` with your Google Cloud account. The
 | `articles_analyzed` | The worker completes both Firestore and BigQuery writes for an article. A successful redelivery can count again. |
 | `rss_fetch_errors` | One feed fails during collection after any applicable retries. |
 
-These are processing counts. The source report uses distinct article IDs. An import with no new articles produces a summary log and no article events. Graphs may take several minutes to update. Demo data does not generate pipeline events.
+These are processing counts. The source report uses distinct article IDs. An import with no new articles produces a summary log and no article events. Graphs may take several minutes to update.
 
 In **Logs Explorer**, use this filter to inspect the application events behind the charts and the summary of each successful import.
 

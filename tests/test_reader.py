@@ -29,16 +29,16 @@ def test_public_routes_are_read_only(public):
 def test_reader_whitelists_requests_and_caches(public):
     client, session = public
     session.get.return_value.status_code = 200
-    session.get.return_value.json.side_effect = [{"articles": []}, {"articles": [1]}, {"counts": {}}]
+    session.get.return_value.json.side_effect = [{"articles": []}, {"counts": {}}]
     r = client.get("/api/news?foo=bar", headers={"Authorization": "Bearer visitor"})
     assert r.json() == {"articles": [], "readOnly": True}
-    session.get.assert_called_once_with(ORIGIN + "/api/news", params={"demo": "false"},
+    session.get.assert_called_once_with(ORIGIN + "/api/news",
                                         allow_redirects=False, timeout=22)
     assert client.get("/api/news", headers={"If-None-Match": r.headers["etag"]}).status_code == 304
-    assert client.get("/api/news?demo=true").json()["articles"] == [1]
+    assert client.get("/api/news?demo=true").json()["articles"] == []
     assert client.get("/api/report").json() == {"counts": {}}
-    assert client.get("/api/report?foo=bar").json() == {"counts": {}}
-    assert session.get.call_count == 3
+    assert client.get("/api/report?demo=true").json() == {"counts": {}}
+    assert session.get.call_count == 2
 
 
 def test_reader_never_follows_private_redirects(public):
@@ -46,4 +46,4 @@ def test_reader_never_follows_private_redirects(public):
     session.get.return_value.status_code = 302
     assert client.get("/api/news").status_code == 502
     assert session.get.call_args.kwargs["allow_redirects"] is False
-    assert client.get("/api/news?demo=invalid").status_code == 422
+    assert client.get("/api/news?demo=invalid").status_code == 502

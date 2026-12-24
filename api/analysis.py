@@ -140,14 +140,6 @@ def classify(title, summary):
     return tuple(t for t in ranked if t == ranked[0] or scores[t] >= 2)[:MAX_TOPICS]
 
 
-def with_topics(item, *, primary=None):
-    labels = classify(item["title"], item["summary"])
-    if primary is not None:  # Fictional stories have an editorial lead topic.
-        extras = [t for t in labels if t not in (primary, "Kraj")]
-        labels = (primary, *extras)[:MAX_TOPICS] if primary != "Kraj" else (primary,)
-    return dict(item, topic=labels[0], topics=list(labels))
-
-
 @lru_cache(maxsize=2048)
 def sentiment(title, summary):
     text = (title + " " + summary).lower()
@@ -160,16 +152,17 @@ def sentiment(title, summary):
     return (score > 0) - (score < 0)
 
 
-def refresh_analysis(item, *, primary=None):
+def refresh_analysis(item):
     if item.get("analysisMethod", "").startswith("gemini-"):
         return item
     tone = sentiment(item["title"], item["summary"])
-    return with_topics(dict(item, sentiment=tone, analysisMethod="rules"), primary=primary)
+    labels = classify(item["title"], item["summary"])
+    return dict(item, sentiment=tone, analysisMethod="rules", topic=labels[0], topics=list(labels))
 
 
-def analyze(item, *, primary=None):
+def analyze(item):
     key = item["url"] or item["title"]
-    return refresh_analysis(dict(item, id=article_id(key)), primary=primary)
+    return refresh_analysis(dict(item, id=article_id(key)))
 
 
 class FeedTooLarge(ValueError):

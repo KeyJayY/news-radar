@@ -6,7 +6,7 @@ On December 23, 2026, we tested News Radar locally, deployed it to Google Cloud 
 
 | Command | Result | Coverage |
 | --- | --- | --- |
-| `make test` | 111/111 passed | Feed parsing, classification, model response validation, budget reservations, SQLite, demo data, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
+| `make test` | 111/111 passed | Feed parsing, classification, model response validation, budget reservations, SQLite, legacy links, HTTP endpoints, feed failures, structured events, snapshot revalidation, Pub/Sub messages and mocked Firestore and BigQuery clients |
 | `make e2e` | 24/24 passed | Desktop and mobile Chrome layouts, publisher filters, full topic ranking, heading and label alignment, chart interactions, partial feed failures, topic ranking, source reports, article details, filters, bookmarks and keyword tracking |
 | `terraform -chdir=infra validate` | Passed | Configuration syntax and installed provider schemas |
 | `terraform -chdir=infra test` | 5/5 passed | Project setup, private deployment, optional public reader, worker-only model configuration, log-based counters and dashboard filters using mock providers |
@@ -82,7 +82,7 @@ To repeat the check, run `make cloud-test`, then use the [log filter and dashboa
 
 A temporary local SQLite database received 308 articles from all 15 feeds during a single run. All 18 topics were present. In the first cloud import after adding WP and Onet, the public reader returned 15 WP articles and 20 Onet articles.
 
-The browser tests check all seven new publisher marks and filters on desktop and mobile. The topic dialog lists all 18 demo topics. Tests verify keyboard dismissal, focus restoration and navigation to a topic outside the top five. A backend regression test checks that older articles reflect updated classification rules without changing stored records.
+The browser tests check all seven new publisher marks and filters on desktop and mobile. The topic dialog lists all 18 topics in the test database. Tests verify keyboard dismissal, focus restoration and navigation to a topic outside the top five. A backend regression test checks that older articles reflect updated classification rules without changing stored records.
 
 After adding TVP Info, Money.pl, Business Insider, Defence24 and Antyweb, the scheduler check counted 266 articles in Firestore and 266 distinct IDs in BigQuery across 13 publishers. The public Cloud Run dashboard returned HTTP 200. Its live API included all seven new publishers and all 18 topics. TVN24 and Bankier still returned HTTP 403. These results describe one import on December 23, 2026.
 
@@ -102,3 +102,9 @@ On December 23, 2026, the first scheduled check after rollout found 274 distinct
 For a one-time integration test we fetched five real articles from Bankier’s finance feed locally and published them to the normal Pub/Sub topic. At 21:47 UTC the deployed worker accepted five of five Gemini results. The model reported 1,085 input tokens and 319 output tokens. The Firestore budget document recorded $0.00074975 in estimated spend with no open reservations. The public API returned 274 rule-based and five model-classified articles. The 720 demo records still used local rules.
 
 Chrome displayed the article about a fraudulent PKP Intercity rewards offer under both *Cyberbezpieczeństwo* and *Transport*, with a negative tone and a Polish explanation. A second cloud check returned 279 distinct articles in each store and HTTP 304 on revalidation. The weekly report included 14 publishers because of the one-time sample. Automated collection still reached 13 of 15 publishers. The post-deployment Terraform plan showed no outstanding changes.
+
+## Live dashboard only
+
+On December 24, 2026, the app stopped serving synthetic data. The earlier test results above refer to previous releases. Playwright now seeds 720 records in a temporary SQLite database outside the application image. The browser tests cover bookmarked URLs with `?demo=true`, saved articles from older versions, read-only refresh and an empty public feed. The API tests check that legacy query parameters return the same feed and source report as the default routes.
+
+On the public Cloud Run service, both the original and legacy news URLs returned the same 514 records with publisher links. The BigQuery report counted 514 articles. Chrome showed 471 articles for the last 24 hours at widths of 375 and 1,440 pixels. The screenshot in the README was taken immediately after deployment. The source indicator reflects errors seen by the current API instance and can show all sources before its first collection.

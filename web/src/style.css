@@ -31,16 +31,13 @@ h1 {display:flex}
 .subtitle time:first-letter {text-transform:uppercase}
 .subtitle span,.hint,.comparison {color:var(--muted); font-size:14px}
 .subtitle span {font:500 11px/1.6 var(--mono); text-transform:uppercase; letter-spacing:.03em}
-.modes {justify-self:end; display:flex; align-items:center; gap:18px}
-.modes button {font-size:14px; font-weight:550; color:var(--muted); min-height:36px}
-.modes [aria-pressed=true] {color:var(--ink); font-weight:750}
-.modes button:hover {color:var(--red)}
+.updates {justify-self:end; display:flex; align-items:center; gap:18px}
+.live {display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:750}
 i {display:inline-block; flex-shrink:0; width:8px; height:8px; border-radius:50%}
-.modes i {background:var(--line)}
-.modes [aria-pressed=true] i {background:#df4020; box-shadow:0 0 0 4px #df402016}
+.live i {background:#df4020; box-shadow:0 0 0 4px #df402016}
 .icon {width:36px; height:36px; flex-shrink:0}
 .icon svg,.save svg {width:19px; height:19px; stroke-width:1.7}
-.modes .refresh {border:1px solid var(--line); color:var(--ink); border-radius:50%}
+.updates .refresh {border:1px solid var(--line); border-radius:50%}
 .spin {animation:spin 1s linear infinite}
 @keyframes spin {to{transform:rotate(360deg)}}
 .sections,nav,.period {display:flex; align-items:center}
@@ -252,9 +249,9 @@ body:has(dialog[open]) {overflow:hidden}
   .subtitle {grid-area:2/1/3/3; display:flex; align-items:baseline; justify-content:space-between}
   .subtitle time {font-size:13px}
   .subtitle span {max-width:none; font-size:9px; text-align:right; letter-spacing:-.035em}
-  .modes {gap:10px}
-  .modes button {font-size:13px; gap:5px}
-  .modes .refresh {width:30px; min-height:30px; height:30px}
+  .updates {gap:10px}
+  .live {font-size:13px; gap:5px}
+  .updates .refresh {width:30px; min-height:30px; height:30px}
   .refresh svg {width:15px}
   nav {width:100%; justify-content:space-between; gap:3px}
   nav button {height:43px; font-size:clamp(12px,3.55vw,15px); gap:3px}
@@ -303,8 +300,8 @@ body:has(dialog[open]) {overflow:hidden}
 }
 @media(max-width:365px){
   .subtitle time {font-size:11px}
-  .modes {gap:7px}
-  .modes button {font-size:12px}
+  .updates {gap:7px}
+  .live {font-size:12px}
   .topics h2,h2 {font-size:23px}
   .rank-sort {font-size:10px}
 }

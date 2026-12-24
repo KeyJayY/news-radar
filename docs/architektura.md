@@ -21,7 +21,7 @@ flowchart LR
     reader(["Reader<br/>Person"]) -->|"Searches for and follows topics"| radar["News Radar<br/>News analysis system"]
     radar -->|"Fetches headlines, summaries and links"| media["News publishers<br/>External systems"]
     reader -->|"Opens the original article"| media
-    operator(["Project operator<br/>Person"]) -->|"Starts and shuts down the demo"| radar
+    operator(["Project operator<br/>Person"]) -->|"Starts and shuts down the project"| radar
     radar -->|"Classifies public RSS text"| model["Gemini on Vertex AI"]
     classDef person fill:#183b59,color:#fff,stroke:#183b59
     classDef service fill:#116e61,color:#fff,stroke:#116e61
@@ -31,7 +31,7 @@ flowchart LR
     class media,model external
 ```
 
-During a classroom demo, one person can act as both the reader and the operator. Demo mode displays fictional articles without links to external publishers.
+During a classroom demo, one person can act as both the reader and the operator.
 
 <a id="c2"></a>
 ## C2 · Containers
@@ -85,11 +85,9 @@ flowchart TB
     feeds["RSS and Atom feeds"]
     subgraph api["Cloud Run · API"]
         read["Query handlers<br/>GET /api/news and GET /api/report"]
-        demo["Demo data generator<br/>Synthetic articles"]
         collector["Feed collector<br/>POST /api/collect"]
         parser["Feed parser<br/>httpx and feedparser"]
         adapter["API data adapter<br/>Reads data and publishes batches"]
-        read -->|"Demo mode"| demo
         read -->|"Live data"| adapter
         collector -->|"Requests feeds"| parser
         collector -->|"Passes new articles"| adapter
@@ -127,7 +125,7 @@ The [request handlers](../api/main.py) coordinate imports and queries. The [feed
 
 The API preserves `topic` for older clients and returns `topics` in order of relevance with the primary topic first. The ranking includes every assigned topic. The stacked publication chart groups exclusively by the primary topic. Both topic filters must match the same article when the reader selects two topics. Older bookmarks can still use the single `topic` field.
 
-The [Vertex AI client](../api/vertex.py) sends the global Gemini endpoint a numbered list of RSS headlines and summaries. It validates the returned indices, topic names, tone and explanation. The worker stores valid results with the model identifier. On reads the API preserves these labels and refreshes rule-based records locally. Demo data stays offline.
+The [Vertex AI client](../api/vertex.py) sends the global Gemini endpoint a numbered list of RSS headlines and summaries. It validates the returned indices, topic names, tone and explanation. The worker stores valid results with the model identifier. On reads the API preserves these labels and refreshes rule-based records locally.
 
 The collector fetches feeds concurrently and reports each unavailable source by name and HTTP status or error category. The collector retries a timeout once. It also retries HTTP 502, 503 or 504 once if the response carries no `Retry-After` header. The collector never repeats the same URL on HTTP 403. For Bankier it can try the publisher’s [section feeds](https://www.bankier.pl/rss) in order, stopping at the first successful section. Failed sections have a 24-hour cooldown within each collector process. If all feeds fail, the API returns HTTP 503. A process lock prevents overlapping imports on the same instance. Each attempt starts a one-minute cooldown.
 
@@ -306,9 +304,9 @@ flowchart TB
     proxy -->|"HTTPS with operator credentials"| api
 ```
 
-- **Local development.** `make dev` starts the application with SQLite. The [demo generator](../api/demo.py) creates synthetic data in memory and keeps it separate from imported news.
+- **Local development.** `make dev` starts the application with SQLite. The dashboard and reports use articles imported from RSS and Atom feeds.
 - **Cloud access.** Each Cloud Run service can scale to zero. Cloud Scheduler still invokes the API every 15 minutes. Access through `make proxy` requires permission to invoke the API service.
 - **Retention.** Firestore article documents expire seven days after publication. BigQuery partitions expire after eight days. Queries filter by publication time so results cover only the past week, even while TTL deletion is pending.
 - **Cleanup.** `make down` deletes the cloud environment and its data. Keep the local Terraform state until deletion finishes. The browser retains local preferences for each application origin.
 
-See the [Terraform configuration](../infra/) and the offline tests for [analysis](../tests/test_analysis.py), [storage adapters](../tests/test_store.py) and [demo data](../tests/test_demo.py).
+See the [Terraform configuration](../infra/) and the offline tests for [analysis](../tests/test_analysis.py), [storage adapters](../tests/test_store.py) and [live data and legacy links](../tests/test_live.py).

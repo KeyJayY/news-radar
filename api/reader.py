@@ -30,15 +30,14 @@ class Reader:
         credentials = fetch_id_token_credentials(self.origin, request=AuthRequest())
         return AuthorizedSession(credentials)
 
-    def read(self, kind, demo, request):
-        # Four keys at most. Never forward a visitor's path, headers or query.
-        key = (kind, demo)
+    def read(self, kind, request):
+        # Only the two fixed endpoints are cached. Never forward visitor input.
         with self.lock:
             now = time.monotonic()
-            if key not in self.cache or self.cache[key][0] <= now:
+            if kind not in self.cache or self.cache[kind][0] <= now:
                 try:
                     upstream = self.session.get(
-                        self.origin + "/api/" + kind, params={"demo": str(demo).lower()},
+                        self.origin + "/api/" + kind,
                         allow_redirects=False, timeout=22)
                     if upstream.status_code != 200:
                         raise HTTPException(502, "Dane chwilowo niedostępne.")
@@ -49,8 +48,8 @@ class Reader:
                     payload["readOnly"] = True
                 body = JSONResponse(content=payload).body
                 tag = 'W/"' + hashlib.sha256(body).hexdigest() + '"'
-                self.cache[key] = (now + (30 if kind == "news" else 300), body, tag)
-            _, body, tag = self.cache[key]
+                self.cache[kind] = (now + (30 if kind == "news" else 300), body, tag)
+            _, body, tag = self.cache[kind]
         headers = {"ETag": tag, "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
         if request.headers.get("if-none-match") == tag:
             return Response(status_code=304, headers=headers)
@@ -63,12 +62,12 @@ def create_reader(origin: str, web: Path):
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=4)
 
     @app.get("/api/news")
-    def news(request: Request, demo: bool = False):
-        return reader.read("news", demo, request)
+    def news(request: Request):
+        return reader.read("news", request)
 
     @app.get("/api/report")
-    def report(request: Request, demo: bool = False):
-        return reader.read("report", demo, request)
+    def report(request: Request):
+        return reader.read("report", request)
 
     if web.is_dir():
         app.mount("/", StaticFiles(directory=web, html=True), name="frontend")

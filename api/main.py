@@ -9,7 +9,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import asynccontextmanager
 from pathlib import Path
-from collections import Counter
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -19,7 +18,6 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
 from .analysis import FEEDS, article_id, canonical, feed_error_detail, fetch, refresh_analysis
-from .demo import demo as demo_data
 from .store import CloudStore, open_store
 
 log = logging.getLogger("uvicorn.error")
@@ -205,18 +203,17 @@ def create_app(store=None, role=None):
             })
 
     @app.get("/api/news")
-    def news(request: Request, demo: bool = False):
+    def news(request: Request):
         # Apply the current taxonomy to older articles without rewriting either store.
-        articles = demo_data() if demo else [refresh_analysis(row) for row in store.recent()]
-        details = {} if demo else collector.error_details
+        articles = [refresh_analysis(row) for row in store.recent()]
+        details = collector.error_details
         payload = {
-            "articles": articles, "sources": list(FEEDS), "cloud": cloud, "demo": demo,
-            "updated": (int(time.time()) if demo else collector.last) or
-                       (articles[0]["ts"] if articles else 0),
+            "articles": articles, "sources": list(FEEDS), "cloud": cloud,
+            "updated": collector.last or (articles[0]["ts"] if articles else 0),
             "errors": sorted(details), "errorDetails": details,
-            "bankierSection": None if demo else collector.bankier_section,
+            "bankierSection": collector.bankier_section,
         }
-        if not cloud or demo:
+        if not cloud:
             return payload
         # Include diagnostics and expiration-driven changes in the browser's validator.
         response = JSONResponse(content=payload)
@@ -228,10 +225,7 @@ def create_app(store=None, role=None):
         return response
 
     @app.get("/api/report")
-    def report(demo: bool = False):
-        if demo:
-            return {"counts": dict(Counter(r["source"] for r in demo_data()).most_common()),
-                    "engine": "Demo"}
+    def report():
         return store.report()
 
     if WEB.is_dir():

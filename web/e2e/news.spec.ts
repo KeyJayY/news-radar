@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test'
 
 test.beforeEach(async({page})=>{
-  await page.goto('/?demo=true')
+  await page.goto('/')
   await expect(page.locator('.entry-body').first()).toBeVisible()
 })
 
@@ -52,14 +52,24 @@ test('reader, persisted bookmarks and keyword watch', async({page})=>{
   await expect(page.locator('.entry')).toHaveCount(0)
 })
 
-test('responsive dashboard and separation of live and demo feeds', async({page}, info)=>{
+test('legacy links only show the live dashboard and real bookmarks', async({page}, info)=>{
   await page.evaluate(()=>document.fonts.ready)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   await page.screenshot({path:'../.local/'+info.project.name+'.png'})
-  await page.getByRole('button',{name:'Live',exact:true}).click()
-  await expect(page.getByText('Czekamy na pierwsze publikacje')).toBeVisible()
-  await page.getByRole('button',{name:'Pokaż demo'}).click()
-  await expect(page.locator('.entry')).toHaveCount(12)
+  const first = page.locator('.entry-body').first()
+  const headline = await first.locator('.headline').innerText()
+  await page.locator('.save').first().click()
+  await page.evaluate(()=>{
+    const saved=JSON.parse(localStorage.getItem('radar.saved')!)
+    localStorage.setItem('radar.saved',JSON.stringify([...saved,{...saved[0],id:'demo-1',url:'',title:'Fikcyjny wpis'}]))
+  })
+  await page.goto('/?demo=true')
+  await expect(page.locator('.live')).toHaveText('Live')
+  await expect(page.getByText(/demo|demonstracyjne/i)).toHaveCount(0)
+  await expect(first.locator('.headline')).toHaveText(headline)
+  await page.locator('nav').getByText('Zapisane').click()
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await expect(first.locator('.headline')).toHaveText(headline)
 })
 
 
@@ -85,20 +95,21 @@ test('stacked topics and sentiment agree with displayed data', async({page})=>{
   await expect(page.locator('.entry .mood').first()).toHaveText('Pozytywny')
 })
 
-test('partial RSS failure keeps headlines available and never leaks into demo', async({page})=>{
-  await page.route('**/api/news?demo=false',async route=>{
-    const response=await page.request.get('/api/news?demo=true')
+test('partial RSS failure keeps headlines available until recovery', async({page})=>{
+  await page.route('**/api/news',async route=>{
+    const response=await route.fetch()
     const data=await response.json()
-    await route.fulfill({json:{...data,demo:false,errors:['Bankier','TVN24'],
+    await route.fulfill({json:{...data,errors:['Bankier','TVN24'],
       errorDetails:{Bankier:'HTTP 503',TVN24:'HTTP 403'}}})
   })
-  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await page.reload()
   await expect(page.locator('.banner')).toContainText('Bankier (HTTP 503), TVN24 (HTTP 403)')
   await expect(page.locator('.subtitle')).toContainText('13/15 źródeł')
   await expect(page.locator('.entry')).toHaveCount(12)
-  await page.getByRole('button',{name:'Demo',exact:true}).click()
+  await page.unroute('**/api/news')
+  await page.reload()
   await expect(page.locator('.subtitle')).toContainText('15/15 źródeł')
-  await expect(page.locator('.banner')).not.toContainText('HTTP')
+  await expect(page.locator('.banner')).toHaveCount(0)
 })
 
 test('open every topic and browse a category outside the top five', async({page})=>{
@@ -181,12 +192,12 @@ test('public refresh only reads existing data', async({page})=>{
     const req=route.request()
     methods.push(req.method())
     const response=await route.fetch()
-    await route.fulfill({json:{...await response.json(),readOnly:true}})
+    await route.fulfill({json:{...await response.json(),articles:[],readOnly:true}})
   })
-  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await page.reload()
   await expect(page.getByText('Czekamy na pierwsze publikacje')).toBeVisible()
-  await expect(page.getByRole('button',{name:'Pobierz wiadomości'})).toHaveCount(0)
-  await Promise.all([page.waitForResponse('**/api/news?demo=false'),page.getByLabel('Odśwież',{exact:true}).click()])
+  await expect(page.getByRole('button',{name:/Pobierz wiadomości|demo/i})).toHaveCount(0)
+  await Promise.all([page.waitForResponse('**/api/news'),page.getByLabel('Odśwież',{exact:true}).click()])
   expect(methods).toEqual(['GET','GET'])
 })
 
@@ -198,10 +209,10 @@ test('overlapping topics count once per topic and once per publication', async({
     {...story,id:'2',title:'Obrady parlamentu',topic:'Polityka',topics:['Polityka']},
     {...story,id:'3',title:'Turniej',topic:'Sport'}, // Legacy single-topic record
   ]
-  await page.route('**/api/news?demo=false',route=>route.fulfill({json:{
-    articles,sources:['WP'],cloud:true,readOnly:true,demo:false,updated:ts,errors:[],
+  await page.route('**/api/news',route=>route.fulfill({json:{
+    articles,sources:['WP'],cloud:true,readOnly:true,updated:ts,errors:[],
   }}))
-  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await page.reload()
   await expect(page.locator('.total b')).toHaveText('3')
   await expect(page.locator('.ring b')).toHaveText('3')
   await expect(page.locator('.ranking button b')).toHaveText(['2','1','1'])
@@ -232,10 +243,10 @@ test('show analysis provenance and flag partial publisher coverage', async({page
       sentimentReason:'Mniej osób pozostaje bez pracy.'},
     {...story,id:'2',title:'Wzrost płac',analysisMethod:'rules'},
   ]
-  await page.route('**/api/news?demo=false',route=>route.fulfill({json:{
-    articles,sources:['Bankier'],bankierSection:'gielda',cloud:true,readOnly:true,demo:false,updated:ts,errors:[],
+  await page.route('**/api/news',route=>route.fulfill({json:{
+    articles,sources:['Bankier'],bankierSection:'gielda',cloud:true,readOnly:true,updated:ts,errors:[],
   }}))
-  await page.getByRole('button',{name:'Live',exact:true}).click()
+  await page.reload()
   await expect(page.getByText('Z Bankiera pobieramy tylko dział „giełda”.')).toBeVisible()
   await page.locator('.entry-body').filter({hasText:'Spadek bezrobocia'}).click()
   await expect(page.locator('dialog[open]')).toContainText('Gemini — Mniej osób pozostaje bez pracy.')

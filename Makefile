@@ -4,7 +4,7 @@ VENV ?= .venv313
 PY := $(VENV)/bin/python
 PORT ?= 8080
 
-.PHONY: setup build dev test e2e check demo import login up down cloud-test proxy status plan
+.PHONY: setup build dev test e2e check import login up down cloud-test proxy status plan
 setup:
 	$(PYTHON) -m venv $(VENV)
 	$(PY) -m pip install -r requirements-dev.txt
@@ -23,9 +23,6 @@ e2e: build
 	cd web && npm run e2e
 
 check: test e2e
-
-demo: build
-	$(PY) -m uvicorn api.main:app --host 127.0.0.1 --port $(PORT)
 
 import:
 	$(PY) -c 'from api.main import Collector, open_store; print(Collector(open_store()).collect())'

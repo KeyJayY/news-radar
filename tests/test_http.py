@@ -26,7 +26,7 @@ def test_local(tmp_path, monkeypatch):
     api = TestClient(main.create_app(db))
     assert api.get("/api/health").json() == {"role": "api", "ok": True, "cloud": False}
     assert api.get("/api/news").json()["articles"] == []
-    assert api.get("/api/news?demo=true").json()["articles"]
+    assert api.get("/api/news?demo=true").json()["articles"] == []
     assert api.get("/api/report").json()["counts"] == {}
     assert api.post("/api/collect", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     result = api.post("/api/collect").json()
@@ -88,7 +88,7 @@ def test_feed_diagnostics_expose_only_safe_categories_and_clear_on_recovery(tmp_
         assert "secret-value" not in str(result)
     assert "RSS Bankier: HTTP 403" in caplog.text
     assert "secret-value" not in caplog.text
-    assert api.get("/api/news?demo=true").json()["errorDetails"] == {}
+    assert api.get("/api/news?demo=true").json()["errorDetails"] == result["errorDetails"]
 
     monkeypatch.setattr(main, "fetch", lambda _: [ROW])
     now = time.time()
@@ -124,7 +124,7 @@ def test_private_polling_revalidates_exact_snapshot_and_gzips_large_responses(mo
     updated = api.get("/api/news", headers=condition)
     assert updated.status_code == 200 and updated.json()["articles"] == rows
     assert updated.headers["etag"] != original.headers["etag"]
-    assert api.get("/api/news?demo=true", headers=condition).status_code == 200
+    assert api.get("/api/news?demo=true", headers={"If-None-Match": updated.headers["etag"]}).status_code == 304
 
 
 def test_cloud_events_only_count_successful_articles_and_redact_feed_errors(monkeypatch, capsys):
@@ -207,7 +207,7 @@ def test_bankier_section_fallback_is_visible_and_respects_cooldown(monkeypatch):
     api = TestClient(main.create_app(db))
     assert api.post("/api/collect").json()["errors"] == []
     assert api.get("/api/news").json()["bankierSection"] == "gielda"
-    assert api.get("/api/news?demo=true").json()["bankierSection"] is None
+    assert api.get("/api/news?demo=true").json()["bankierSection"] == "gielda"
     now = main.time.time()
     monkeypatch.setattr(main.time, "time", lambda: now + 61)
     assert api.post("/api/collect").json()["added"] == 1

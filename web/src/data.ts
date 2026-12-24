@@ -17,7 +17,6 @@ export type Snapshot = {
   sources: string[]
   cloud: boolean
   readOnly?: boolean
-  demo: boolean
   updated: number
   bankierSection?: string | null
   errors: string[]

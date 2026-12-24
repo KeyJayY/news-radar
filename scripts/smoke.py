@@ -49,7 +49,6 @@ def check():
             time.sleep(5)
         assert response.raise_for_status().json()["cloud"]
         assert 'id="root"' in client.get("/").raise_for_status().text
-        assert client.get("/api/news?demo=true").raise_for_status().json()["articles"]
         assert client.get("/api/health").raise_for_status().json() == {"role": "api", "ok": True, "cloud": True}
         run_scheduler()
         for i in range(24):
@@ -59,7 +58,7 @@ def check():
             records = data["articles"]
             if not records:
                 continue
-            assert data["cloud"] and not data["demo"]
+            assert data["cloud"] and all(r["url"] for r in records)
             assert len({r["id"] for r in records}) == len(records)
             result = client.get("/api/report").raise_for_status().json()
             counts = result["counts"]

@@ -195,13 +195,13 @@ export function Tone({items,select}:{items:Article[],select:(value:string)=>void
   </section>
 }
 
-export function Report({demo}:{demo:boolean}) {
+export function Report() {
   const [data,setData] = useState<{engine:string,counts:Record<string,number>}>()
   const [state,setState] = useState('idle')
   async function load() {
     setState('loading')
     try {
-      const r=await fetch('/api/report?demo='+demo)
+      const r=await fetch('/api/report')
       if(!r.ok) throw new Error()
       setData(await r.json())
       setState('done')
